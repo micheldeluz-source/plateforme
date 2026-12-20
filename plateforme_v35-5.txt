@@ -1,0 +1,2067 @@
+# -*- coding: utf-8 -*-
+# =====================================================================
+# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v35-5
+#   - v35-5 : PALIER : solive UNIQUE CENTREE sous le palier si la
+#     moitie du palier est plus petite que le pas des solives
+#     (ex palier 1000, pas 800 -> 1 solive au centre) ; solives
+#     et porteur du palier identiques a la plateforme (TROUS D50
+#     pas 100 decoupes dans les toiles) ; PLATINE HAUTE 600x300
+#     ep8 en applique sur la toile du porteur + 4 vis M12 x30 en
+#     carre sur chacun des 2 poteaux du palier ; PLANCHER DU
+#     PALIER = bac acier nervure + dalles agglo (la tole ep3 est
+#     supprimee, memes niveaux que la plateforme)
+#   - v35-4 : TROUS D50 REELS : les percages ne sont plus des
+#     cylindres POSES sur les toiles (visibles comme des tubes
+#     dans le modele 3D) mais de VRAIS TROUS obtenus par coupe
+#     booleenne dans les solives, porteuses et renforts ;
+#     objets "Percage" supprimes de l'arbre (les vues DXF
+#     montrent toujours les trous)
+#   - v35-4 : FIXATION DES PLATINES HAUTES : 4 vis M12 x30 en
+#     CARRE par platine (2 colonnes a +/-75 de l'axe du poteau,
+#     2 rangees a +/-75 de la mi-hauteur, carre de 150 x 150)
+#     au lieu de 4 vis x120 alignees a mi-hauteur ; les vis
+#     M12 x120 restent uniquement sur les poteaux du
+#     garde-corps (2 par poteau)
+#   - v35-4 : PLANCHER SANS DEBORD : le plancher (bac acier +
+#     dalles agglo) s'arrete aux BOUTS DES SOLIVES (de la 1re a
+#     la derniere solive) au lieu de aller jusqu'aux bouts des
+#     porteuses : plus de bande de plancher en porte-a-faux de
+#     20 mm de chaque cote (rente de la grille de solives), et
+#     le bac/le bois n'entrent plus dans les poteaux du
+#     garde-corps cotes 1 et 2
+#   - v35-3 : ESCALIER : equerres du palier construites dans le
+#     repere du COTE (valable pour les 4 cotes, avant elles
+#     etaient posees hors du palier sauf cote 3) ; limon : la
+#     ligne de nez PASSE PAR LES NEZ des marches (nez de la
+#     marche k en t = pal_la + (n_m-1-k)*giron, z = k*h_m),
+#     dessus du limon 30 mm sous le nez (caillebotis pose
+#     dessus) ; poteaux et lisses du GC escalier suivent la
+#     nouvelle ligne de nez
+#   - v35-2 : LECTURE CSV : lignes TOUT ENTIERES entourees de
+#     guillemets ("Longueur; 8600") tolerees (les guillemets de
+#     debut/fin de ligne sont retires avant analyse)
+#   - v35-2 : EXPORTS INCASSABLES : si plateforme_vues.dxf ou la
+#     nomenclature sont BLOQUES par un autre programme (fichier
+#     ouvert dans AutoCAD LT / lecteur DXF / Excel, ou synchro
+#     OneDrive), la macro ne plante plus : elle ecrit dans un
+#     fichier ..._nouveau.dxf / ..._nouveau.csv et annonce le
+#     changement en console
+#   - v35-1 : CORRECTIFS TERRAIN : (1) la bande de bord de
+#     plancher sans dalle au bord porteur droit est COMBLEE par
+#     des decoupes longitudinales de dalles ; (2) plinthe du
+#     garde-corps PLAQUEE sur la face interieure des poteaux
+#     40x40, segments joignant les AXES des poteaux, prolonges
+#     jusqu'aux coins ; (3) poteaux d'angle du garde-corps EN
+#     RETRAIT de 400 mm du coin, tubes D30 prolonges jusqu'au
+#     coin et joints par le coude plastique articule ;
+#     (4) palier d'escalier LONGITUDINAL : porteur le long du
+#     bord accroche a la plateforme par equerres, solives
+#     perpendiculaires, 2 poteaux aux coins exterieurs,
+#     garde-corps sur les 3 cotes exposes ; (5) marches
+#     CAILLEBOTIS sans contremarche, fixees sur les limons
+#   - v33 : COTE FINIE EN LARGEUR : la Largeur du CSV est un
+#     MAXIMUM ; la largeur construite derive de la chaine
+#     solives (longueur multiple de 50 + jeux de 6 mm) : 12760
+#     au lieu de 12800 pour la config 12800 / 2 travees
+#   - v33 : JEU DE 6 mm EXACT au bout des solives (plus de
+#     centrage qui ajoutait 10 mm par bout) : toutes les solives
+#     d'une trame sont ALIGNEES a la borne serree
+#   - v33 : ESPACEMENTS OPTIMISES : grille reguliere de
+#     PasSolive, premiere solive de chaque trame ramenee au
+#     multiple de 50 superieur, comblement reparti devant les
+#     platines sur la grille de 50
+#   - v33 : RENFORTS : longueur = travee libre - PlatineSolLarg
+#     (bout a phl/2 + psl/2 de l'axe du poteau) : 3400 au lieu
+#     de 3600 pour la config 4050/450/200
+#   - v33-1 : GRILLE GLOBALE DES SOLIVES : des que c'est
+#     possible, les solives sont posees sur les multiples de
+#     PasSolive depuis le bord (ex : 0, 800, 1600, ... 8000
+#     puis solive de rive a 8540, soit 10 x 800 + 540, le
+#     dernier entraxe etant dicte par l'affleurement au bord) ;
+#     la grille est rejetee automatiquement si un multiple
+#     tombe en face d'une platine de poteau et cree un entraxe
+#     superieur au pas (repli sur le placement par trame)
+#   - v33-2 : NOMENCLATURE : porteuses et renforts de ligne
+#     regroupes sous le meme libelle (Porteur C 60x300 l=...) :
+#     les references de meme longueur sont additionnees
+#   - v33-3 : PAS DE RIVE AU MULTIPLE DE 50 : le dernier
+#     entraxe de la grille globale (540) est arrondi
+#     inferieurement (500) et la MOITIE des mm liberes est
+#     rentree de chaque cote (20 + 20 = 40) : TOUTE la grille
+#     est decalee de 20 mm, le premier entraxe reste egal au
+#     pas (800), le hors-tout des solives devient plus petit
+#     que celui des porteurs de 20 mm de chaque cote
+#   - v34 : PLANCHER : bac acier nervure pose PERPENDICULAIREMENT
+#     aux solives (nervures selon X, portee de solive a solive),
+#     feuilles de longueur maxi BacLgMax raccordees par un
+#     recouvrement de BacRecouv (100 mm) CENTRE sur une solive,
+#     rangees cote a cote sur la largeur utile ; dalles agglo ep
+#     DalleEp (DalleLg x DalleLarg) posees perpendiculairement au
+#     bac (longueur selon Y) en JOINTS PERDUS (une rangee sur deux
+#     decallee d'une demi-dalle) ; plancher coupe aux limites de
+#     la plateforme (bords porteurs / bords solives : rien ne
+#     depasse) ; DXF : couches BAC + DALLE dans les 3 vues ;
+#     nomenclature : feuilles de bac par longueur (masse acier
+#     calculee sur la tole DEVELOPPEE) + dalles entieres et
+#     decoupes (masse agglo 750 kg/m3) ; profil Woodeo de
+#     bacacier.com : hauteur 42 chez vous (gamme officielle 60/80,
+#     le parametre BacHaut est libre), largeur utile 828, 4
+#     nervures pas 207 (largeurs 146/107), ep 0.75 - tout est
+#     modifiable dans le CSV (HauteurBac, LargeurUtileBac,
+#     PasNervuresBac, EpaisseurBac, RecouvrementBac, LongueurMaxBac,
+#     EpaisseurDalle, LongueurDalle, LargeurDalle)
+#   - v34-1 : SENS DE POSE DU BAC : la tole est posee AMES VERS
+#     LE BAS (plaque pleine au-DESSUS, nervures en appui sur
+#     les solives) sur le modele 3D ET dans le DXF (vue de
+#     droite : profil en vraie forme SOUS la plaque, vue de
+#     face : bande plaque au-dessus des ames)
+#   - v34-2 : JOINT MALE/FEMELLE cote a cote : les feuilles de
+#     bac s'EMBOITENT (bord male sur bord femelle) : chaque
+#     feuille (sauf la 1re) deborde de BacRecouvCote (30 mm par
+#     defaut, reglable dans le CSV : RecouvrementCoteBac) sur
+#     la precedente ; les nervures restent alignees sur la
+#     largeur UTILE d'une rangee a l'autre
+#   - v34-3 : NERVURE A PLAGE LARGE EN HAUT : BacLargNervSup peut
+#     etre SUPERIEUR a BacLargNervInf (profil ALTEO : pied 20,
+#     plage 70 en haut) -> nervure en trapeze inverse 20/70 au
+#     lieu du rectangle 20/20 ; BacLargNervSup n'est plus bride
+#     a la largeur du pied mais seulement au pas de nervure ;
+#     la coupe en rive comparee a la demi-largeur MAXI des
+#     nervures ; modele 3D ET vue de droite du DXF en vraie
+#     forme (plage 70 au contact de la plaque, pied 20 sur la
+#     solive)
+#   - v34-4 : NERVURE DE RIVE SUR LE PORTEUR : la grille de
+#     nervures est ancree sur l'AXE du porteur de rive (pied de
+#     nervure sur la platine du porteur, appui continu le long
+#     du bord) au lieu d'etre centree dans chaque pas de rangee ;
+#     grille GLOBALE a pas constant (alignement conserve a
+#     travers les joints male/femelle) ; feuille de rive
+#     recoupee au bord, jamais en porte-a-faux ; BANDE DE RIVE :
+#     si la derniere bande est plus etroite qu'une ONDE (pas de
+#     nervure), pas de feuille supplementaire (bord de porteur
+#     nu, annonce en console), sinon une feuille recoupee comble
+#     le reste
+#   - v35 : GARDE-CORPS PERIPHERIQUE PAR COTE : code a 4 chiffres
+#     GardeCorps (GardeCorps;1101) : chiffre 1 = GAUCHE (x=0),
+#     2 = DROITE (x=L), 3 = FACE (y=0), 4 = DERRIERE (y=W),
+#     0 = cote contre un mur (pas de garde-corps) ; poteaux
+#     40x40 fixes en applique sur les solives / porteurs
+#     exterieurs par 2 vis M12x120, positions sur la grille de
+#     50 mm, entraxe maxi GCEntraxeMax (1500) ; 2 tubes D30
+#     (lisse haute a GCHautLisse = 1000 au-dessus du plancher
+#     fini, sous-lisse a GCSousLisse = 500) passes dans des
+#     embouts D32x100 soudes sur le flanc des poteaux ; les
+#     tubes D30 sont optimises par travees continues (longueur
+#     maxi 6000) ; aux angles, tubes relies par un coude
+#     plastique articule ; plinthe = tole ep3 avec pliage
+#     10x10x10 bloquee au contact du plancher, fixee par 1 vis
+#     autoforeuse 4,8x16 par poteau, hauteur = epaisseur
+#     bac + bois + 100 mm
+#   - v35 : BARRIERE ECLUSE (sas a cadre, jaune RAL 1023,
+#     auto-fermante, modelee OUVERTE a 80 degres) : protege les
+#     zones de pose de palettes et la tete d'escalier ;
+#     parametree par BarriereLarg / BarriereHaut (taille et
+#     hauteur des palettes a manoeuvrer) ; positions
+#     supplementaires BarrierePos1..3 + BarriereCote1..3
+#     (cotes numeriques 1-4) ; l'ouverture coupe tubes et
+#     plinthe du garde-corps et ajoute les poteaux de rive
+#   - v35 : ESCALIER TYPE A (palier autoportant) : palier avec
+#     les memes poteaux / porteurs / solives que la plateforme,
+#     deck tole ep3, marches tole pliee sur limons C 60x300
+#     inclines, garde-corps d'escalier avec lisses inclinees ;
+#     blondel verifie et annonce en console ; les types B
+#     (applique en facade) et C (enclave, tremie) sont prevus
+#     en v36 / v37 et annonces sans construction
+#   - v32 : MODULE DE FABRICATION FIXE 50 mm pour toutes les PIECES
+#     (solives, troncons de porteur, renforts) independamment du
+#     parametre Module du CSV : plus de solive en 6120, la longueur
+#     commune tombe sur 6100 (multiple de 50) des que la place le
+#     permet ; Module reste utilise pour l'arrondi du hors-tout
+#   - v32 : ENTRAXE DES POTEAUX multiple de 50 : platines d'extremite
+#     recentrees sur la grille (demi-platine arrondie au multiple de
+#     50 superieur), pas = moyenne arrondie a l'inferieur au multiple
+#     de 50, releve residuel reparti par pas de 50 sur les travees ;
+#     les troncons de porteur restent multiples de 50
+#   - v32 : FINI les solives QUASI SUPERPOSEES (ex 3650 + 3725) : le
+#     comblement devant les platines est REPARTI regulierement sur
+#     la grille de 50 entre la derniere solive et la trame suivante,
+#     sans jamais mordre la zone interdite ni depasser PasSolive
+#   - Lecture CSV ROBUSTE : separateur ; ou , ou tabulation,
+#     guillemets et espaces toleres, EquerreHaut accepte comme
+#     alias de EquerreLg, toute ligne rejetee est affichee
+#   - Poteaux 80x80 : platine sol 200x200 ep8 ; platine haute 600x300
+#     ep8 en applique, POTEAU CENTRE sur la platine, 8 vis M12
+#     (4 de chaque cote du poteau) ; poteaux d'extremite : platine
+#     affleurant le bord de la porteuse
+#   - Lignes de porteuses EN MIROIR (2e ligne tournee de 180 deg)
+#   - Porteurs DOUBLES dos a dos par un morceau de solive : longueur
+#     au module 50, dans les travees libres entre platines
+#   - Solives secondaires en segments CENTRES, TOUTES DE MEME LONGUEUR
+#     (celle des travees avec renfort), JEU DE 6 mm avec les doublages
+#   - Equerres aux BOUTS des solives : TOLE PLIEE EN L 60x300,
+#     hauteur 280, PIVOTEE de 90 deg autour de l'axe X : profil
+#     en L vu de dessus, patte 300 le long de l'ame exterieure
+#     de la solive (4 vis M12), patte 60 en retour au bout.
+#     Face a un renfort : TOUTE l'equerre GLISSE le long de la
+#     solive jusqu'a ce que la patte 60 penetre dans le C du
+#     renfort et VIENNE EN CONTACT de sa toile (equerre descendue
+#     de 3mm pour passer sous les rampes du C) ; fixation par
+#     2 vis M12 traversant les deux toiles (renfort + porteur).
+#     Face a un porteur nu : MEME glissement jusqu'au contact,
+#     sur la platine haute (2 vis M12 a travers platine + toile)
+#     ou sur la toile du porteur
+#   - Poteaux de la 1re ligne (1, 2, 3) PIVOTES de 180 deg comme
+#     ceux de la 2e ligne : poteau en applique sur la platine
+#     haute, cote interieur de la plateforme (lignes en miroir)
+#   - NB PORTEURS > 2 : lignes interieures a POTEAUX DOUBLES
+#     FLANC CONTRE FLANC (joint sur l'axe de la ligne), platine
+#     haute 600x300 ep8 en applique sur la face externe de
+#     chaque poteau : web du porteur contre la 1re platine, web
+#     du renfort contre la 2e (porteur et renfort CONTINUS,
+#     sepaires par le bloc de poteaux, en miroir vue de dessus),
+#     platine sol commune 300x200 ; solives et equerres des
+#     trames adjacentes raccordees aux BOUCHES des deux profils
+#   - NOMENCLATURE des elements identiques : tableur dans le
+#     document + fichier CSV + resume console (masse acier)
+#   - v25 : VIS COTE PORTEUR des equerres PERPENDICULAIRES a
+#     l'ancienne disposition : meme axe (traversant la patte de
+#     60 et la toile du porteur) mais les 2 vis sont maintenant
+#     ALIGNEE VERTICALEMENT au milieu de la patte, ENTREAXE 200 mm
+#   - v25 : TROUS DE D50 TOUS LES 100 mm dans l'ame (toile) des
+#     solives, a mi-hauteur, percage fait par coupe d'un compose
+#     de cylindres (1 seule operation booleenne par solive)
+#   - v25 : EXPORT DXF (R12 ASCII) : vue de dessus, vue de face,
+#     vue de droite + vue en perspective (isometrique), avec
+#     cotation (longueur, largeur, hauteur, pas des solives,
+#     entraxe des porteuses, trous...) -> plateforme_vues.dxf
+#   - v26 : TROUS D50 PAS 100 AUSSI DANS LA TOILE DES PORTEURS,
+#     RENFORTS ET DOUBLAGES, a mi-hauteur de la cote 300 (les
+#     trous des solives y etaient deja ; grille commune alignee
+#     sur les multiples de 100 en X pour toutes les pieces)
+#   - v26 : DXF : representation EXACTE des perages : vue de
+#     dessus = traits de coupe dans la toile (les cercles
+#     debordaient de la piece), vue de face = vrais cercles des
+#     trous de porteurs, vue de droite = bandes de perage
+#   - v27 : RENFORTS DOS A DOS MANQUANTS SUR LES RANGEES A
+#     POTEAUX DOUBLES : dans les travees entre platines, piece
+#     C derriere la toile du porteur ET derriere celle du
+#     renfort (meme consignes que les lignes de bord : longueur
+#     au module 50, percage D50 pas 100) ; vis cote porteur des
+#     equerres raccourcies (9mm) la ou le renfort dos a dos
+#     prend appui, 17mm devant les platines hautes
+#   - v28 : EQUERRES DANS LE DXF (elles manquaient totalement) :
+#     profil en L vrai dans les 4 vues (dessus, face, droite,
+#     perspective avec parois basses + hautes + montants), couche
+#     EQUERRE dediee ; la perspective reste un filaire simplifie
+#     dessine par la macro (le modele 3D FreeCAD complet reste
+#     la reference pour le detail)
+#   - v30 : VUE ISO DU DXF COTE = VRAIE PROJECTION HLR DU MODELE
+#     3D (detail complet : equerres, vis, percages) a la place
+#     du filaire simplifie ; repli automatique sur l'ancienne
+#     perspective si TechDraw n'est pas disponible
+#   - v30 : CORRECTION vue de droite : les cercles D50 des
+#     solives etaient dessines EN DOUBLE (un jeu par groupe de
+#     centrage des solives) -> un seul jeu de cercles par trame
+#   - v31 : NB POTEAUX par ligne (NbPoteaux, meme principe que
+#     Porteuses) : PAS CALCULE = moyenne -> travees EGALES,
+#     pas arrondi a l'inferieur au module 50, poteaux
+#     intermediaires aux milieux des troncons de porteuse
+#     (repli sur l'ancien PasPoteaux si NbPoteaux absent)
+#   - v31 : Longueur ET Largeur arrondies a l'INFERIEUR au
+#     module 50 : la plateforme construite est egale ou
+#     inferieure aux cotes demandees
+#   - v31 : HauteurPoteau = cote FINIE du dessus de plateforme
+#     (platine haute comprise) -> tube = HauteurPoteau - 8
+#   - v31 : PORTEUSES EN TRONCONS separes, joints aux MILIEUX
+#     des poteaux intermediaires (bord -> milieu de poteau,
+#     puis milieu a milieu), chaque troncon multiple de 50
+#   - v31 : SOLIVES JAMAIS EN FACE D'UN POTEAU (l'equerre
+#     buterait sur la platine haute) : positions dans les
+#     trames libres entre platines, entraxe ramene localement
+#     SANS JAMAIS DEPASSER PasSolive (maximum des abaques)
+#   - v31 : NOMENCLATURE : le poteau est un COMPOSANT (tube +
+#     platine sol + platine haute) et TOUTES les vis sont
+#     regroupees dans un seul poste
+# =====================================================================
+
+import FreeCAD as App
+import Part
+import math
+import os
+
+FICHIER_PARAMS = r"C:\Users\mm\Desktop\ESSAI 3D\plateforme.csv"
+FICHIER_NOMENCLATURE = r"C:\Users\mm\Desktop\ESSAI 3D\nomenclature.csv"
+FICHIER_DXF = r"C:\Users\mm\Desktop\ESSAI 3D\plateforme_vues.dxf"
+FICHIER_DXF_3D = r"C:\Users\mm\Desktop\ESSAI 3D\plateforme_vues_3d.dxf"
+
+P = {
+    "Longueur":      4000.0,
+    "Largeur":       2000.0,
+    "HauteurPoteau":  3000.0,
+    "PasSolives":     800.0,
+    "Porteuses":        2.0,
+    "PasPoteaux":    2000.0,
+    "NbPoteaux":        0.0,
+    "Module":           50.0,
+    "Jeu":               6.0,
+    "PoteauLarg":      80.0,
+    "SoliveHaut":     300.0,
+    "SoliveLarg":      60.0,
+    "Epaisseur":        3.0,
+    "PlatineEp":        8.0,
+    "PlatineSolLarg": 200.0,
+    "PlatineHautLg":  600.0,
+    "PlatineHautHt":  300.0,
+    "EquerreLg":       280.0,
+    "VisDiam":         12.0,
+    "BacHaut":          42.0,
+    "BacLargUtile":    828.0,
+    "BacEp":             0.75,
+    "BacPasNervure":   207.0,
+    "BacLargNervInf":  146.0,
+    "BacLargNervSup":  107.0,
+    "BacLgMax":        6000.0,
+    "BacRecouv":       100.0,
+    "BacRecouvCote":     30.0,
+    "DalleEp":          22.0,
+    "DalleLg":         2042.0,
+    "DalleLarg":        951.0,
+    "GardeCorps":        0.0,
+    "GCEntraxeMax":   1500.0,
+    "GCHautLisse":    1000.0,
+    "GCSousLisse":     500.0,
+    "GCPlintheHaut":    100.0,
+    "BarriereEcluse":    0.0,
+    "BarriereLarg":   1300.0,
+    "BarriereHaut":   1100.0,
+    "BarrierePos1":      0.0,
+    "BarriereCote1":     0.0,
+    "BarrierePos2":      0.0,
+    "BarriereCote2":     0.0,
+    "BarrierePos3":      0.0,
+    "BarriereCote3":     0.0,
+    "EscalierType":      0.0,
+    "EscalierCote":      3.0,
+    "EscalierPos":       0.0,
+    "EscalierLarg":    800.0,
+    "EscalierGiron":   250.0,
+    "EscalierMarcheHaut": 205.0,
+    "PalierLg":       2000.0,
+    "PalierLarg":     1200.0,
+}
+
+P_DEF = dict(P)
+
+
+def normaliser(cle):
+    # Cle sans espaces/underscores/tirets, en minuscules
+    return (cle.strip().lower()
+            .replace(" ", "").replace("_", "").replace("-", ""))
+
+
+# ---------------------------------------------------------------------
+# Lecture du CSV de parametres
+# ---------------------------------------------------------------------
+
+ALIAS = {
+    "equerrehaut": "equerrelg",
+    "equerrelong": "equerrelg",
+    "poteauxparligne": "nbpoteaux",
+    "poteaux": "nbpoteaux",
+    "hauteurbac": "bachaut",
+    "hauteurbacacier": "bachaut",
+    "epaisseurbac": "bacep",
+    "largeuruilebac": "baclargutile",
+    "largeurutilebac": "baclargutile",
+    "pasnervuresbac": "bacpasnervure",
+    "recouvrementbac": "bacrecouv",
+    "recouvrementcotebac": "bacrecouvcote",
+    "recouvrementlateralbac": "bacrecouvcote",
+    "jointbac": "bacrecouvcote",
+    "longueurmaxbac": "baclgmax",
+    "hauteurdalle": "dalleep",
+    "epaisseurdalle": "dalleep",
+    "longueurdalle": "dallelg",
+    "largeurdalle": "dallelarg",
+}
+
+
+def separer(ligne):
+    # Decoupe sur ; ou , ou tabulation, guillemets toleres
+    ligne = ligne.strip()
+    if '"' in ligne:
+        champs, cur, dans_g = [], "", False
+        for ch in ligne:
+            if ch == '"':
+                dans_g = not dans_g
+            elif ch in ";,\t" and not dans_g:
+                champs.append(cur)
+                cur = ""
+            else:
+                cur += ch
+        champs.append(cur)
+        return [c.strip() for c in champs]
+    if ";" in ligne:
+        sep = ";"
+    elif "," in ligne:
+        sep = ","
+    else:
+        sep = "\t"
+    return [t.strip().strip('"').strip() for t in ligne.split(sep)]
+
+
+def vers_float(v, defaut=0.0):
+    try:
+        return float(str(v).strip().replace(" ", "").replace(",", "."))
+    except Exception:
+        return defaut
+
+
+def lire_params(chemin):
+    # Lit Cle;Valeur (ou , ou tab), aliases geres, lignes inconnues
+    # affichees mais non bloquantes
+    n = 0
+    with open(chemin, "r", encoding="utf-8", errors="ignore") as f:
+        for num, ligne in enumerate(f):
+            ligne = ligne.strip()
+            if not ligne or ligne.startswith("#") or ligne.startswith("//"):
+                continue
+            # v35-2 : ligne entiere guillemee ("Cle; Valeur") -> on
+            # retire les guillemets de debut/fin avant analyse
+            if len(ligne) > 1 and ligne[0] == '"' \
+                    and ligne[-1] == '"':
+                ligne = ligne[1:-1].strip()
+            champs = separer(ligne)
+            if len(champs) < 2:
+                print("Params : ligne %d ignoree : %s" % (num + 1, ligne))
+                continue
+            cle = normaliser(champs[0])
+            cle = ALIAS.get(cle, cle)
+            trouve = False
+            for k in P:
+                if normaliser(k) == cle:
+                    P[k] = vers_float(champs[1], P[k])
+                    trouve = True
+                    break
+            if trouve:
+                n += 1
+            else:
+                print("Params : cle inconnue ignoree : %s" % champs[0])
+    print("Params : %d valeurs lues dans %s" % (n, os.path.basename(chemin)))
+    return n
+
+
+# ---------------------------------------------------------------------
+# Arrondis de fabrication (multiple de 50 pour les pieces,
+# Module du CSV pour les hors-tout)
+# ---------------------------------------------------------------------
+
+M_FAB = 50.0
+
+
+def arrondi_inf(v, m=M_FAB):
+    return math.floor(v / m + 1e-9) * m
+
+
+def arrondi_sup(v, m=M_FAB):
+    return math.ceil(v / m - 1e-9) * m
+
+
+def snap50(v):
+    return round(v / 50.0) * 50.0
+
+
+def positions_avec_rattrapage(n_int, span, m=M_FAB):
+    # n intervalles sur span : pas de base arrondi a l'inferieur
+    # au multiple de m, releve residuel reparti par pas de m
+    if n_int < 1:
+        return []
+    base = arrondi_inf(span / n_int, m)
+    reste = int(round((span - base * n_int) / m))
+    res = []
+    for i in range(n_int):
+        res.append(base + (m if i < reste else 0.0))
+    return res
+
+
+# ---------------------------------------------------------------------
+# Nomenclature et contexte d'export
+# ---------------------------------------------------------------------
+
+NOM = {}
+
+CTX = {
+    "params": {},
+    "porteuses": [], "poteaux": [], "solives": [], "renforts": [],
+    "equerres": [], "perc_sol": [], "perc_port": [],
+    "bac": [], "dalles": [],
+    "niveaux": {},
+    "gc_posts": [], "gc_tubes": [], "gc_pl": [],
+    "gc_face": [], "gc_droite": [],
+    "bar_top": [], "bar_coul": None,
+    "esc_top": [], "esc_face": [], "esc_droite": [],
+}
+
+
+def enregistrer_nom(libelle, q=1):
+    NOM[libelle] = NOM.get(libelle, 0) + q
+
+
+def enregistrer(doc, nom, forme, coul=None):
+    obj = doc.addObject("Part::Feature", nom)
+    obj.Shape = forme
+    obj.Label = nom
+    if coul is not None and App.GuiUp:
+        obj.ViewObject.ShapeColor = coul
+    return obj
+
+
+# ---------------------------------------------------------------------
+# Profils C 60x300 ep3 et vis
+# ---------------------------------------------------------------------
+
+def profil_c_y(doc, x0, y0, x1, y1, z0, flip=False, coul=None, nom="Porteur"):
+    # C le long de X, bande y0..y1 ; flip = False : toile (web)
+    # cote +Y, bouche ouverte vers y0 ; flip = True : web cote -Y
+    sb = P["SoliveLarg"]
+    sh = P["SoliveHaut"]
+    t = P["Epaisseur"]
+    if flip:
+        yw0, yw1 = y0, y0 + t
+    else:
+        yw0, yw1 = y1 - t, y1
+    b1 = Part.makeBox(x1 - x0, yw1 - yw0, sh, App.Vector(x0, yw0, z0))
+    b2 = Part.makeBox(x1 - x0, y1 - y0, t, App.Vector(x0, y0, z0))
+    b3 = Part.makeBox(x1 - x0, y1 - y0, t, App.Vector(x0, y0, z0 + sh - t))
+    return enregistrer(doc, nom, Part.makeCompound([b1, b2, b3]), coul)
+
+
+def profil_c_x(doc, x0, y0, x1, y1, z0, coul=None, nom="Solive"):
+    # C le long de Y, bande x0..x1, toile (web) cote +X,
+    # bouche ouverte vers x0
+    sh = P["SoliveHaut"]
+    t = P["Epaisseur"]
+    b1 = Part.makeBox(t, y1 - y0, sh, App.Vector(x1 - t, y0, z0))
+    b2 = Part.makeBox(x1 - x0, y1 - y0, t, App.Vector(x0, y0, z0))
+    b3 = Part.makeBox(x1 - x0, y1 - y0, t, App.Vector(x0, y0, z0 + sh - t))
+    return enregistrer(doc, nom, Part.makeCompound([b1, b2, b3]), coul)
+
+
+def faire_vis(doc, base, direction, longueur, diam=12.0, nom="Vis M12"):
+    cyl = Part.makeCylinder(diam / 2.0, longueur, base, direction)
+    return enregistrer(doc, nom, cyl, (0.6, 0.6, 0.6))
+
+
+# ---------------------------------------------------------------------
+# CONSTRUCTION
+# ---------------------------------------------------------------------
+
+def construire(doc):
+    mod = P["Module"]
+    sb = P["SoliveLarg"]
+    sh = P["SoliveHaut"]
+    t = P["Epaisseur"]
+    pl = P["PlatineEp"]
+    pw = P["PoteauLarg"]
+    phl = P["PlatineHautLg"]
+    phh = P["PlatineHautHt"]
+    psl = P["PlatineSolLarg"]
+    jeu = P["Jeu"]
+
+    L = arrondi_inf(P["Longueur"], mod)
+    W = arrondi_inf(P["Largeur"] - 40.0, mod)
+    z_haut = P["HauteurPoteau"]
+    bh = P["BacHaut"]
+    z_bac1 = z_haut + bh
+    z_plq = z_bac1 - P["BacEp"]
+    zf = z_bac1 + P["DalleEp"]
+    z_struct = z_haut - sh
+
+    CTX["niveaux"] = {"z_haut": z_haut, "zf": zf, "z_bac1": z_bac1,
+                      "z_plq": z_plq, "z_struct": z_struct, "L": L, "W": W}
+    print("Plateforme : %d x %d mm, dessus a %d, plancher fini %d"
+          % (int(L), int(W), int(z_haut), int(zf)))
+
+    # ---- positions des poteaux (X) ---------------------------------
+    d0 = arrondi_sup(phl / 2.0, M_FAB)
+    n_pot = int(P["NbPoteaux"])
+    if n_pot < 2:
+        span_pot = L - 2 * d0
+        n_pot = int(math.floor(span_pot / P["PasPoteaux"])) + 1
+        if n_pot < 2:
+            n_pot = 2
+    cxs = [d0]
+    for pas_i in positions_avec_rattrapage(n_pot - 1, L - 2 * d0):
+        cxs.append(cxs[-1] + pas_i)
+    print("Poteaux : %d par ligne, centres %s"
+          % (n_pot, ", ".join(str(int(c)) for c in cxs)))
+
+    # ---- lignes de porteuses ---------------------------------------
+    # rive_b : web cote +Y (bouche vers y=0) ; rive_h : miroir ;
+    # milieu : porteur + renfort en miroir separes par le bloc de
+    # poteaux doubles (joints des tubes sur l'axe de la ligne)
+    n_p = max(int(P["Porteuses"]), 2)
+    lignes = [{"type": "rive_b", "y0": 0.0, "y1": sb, "flip": False}]
+    for i in range(1, n_p - 1):
+        lignes.append({"type": "milieu", "cy": W * i / float(n_p - 1)})
+    lignes.append({"type": "rive_h", "y0": W - sb, "y1": W, "flip": True})
+
+    for ln in lignes:
+        if ln["type"] == "rive_b":
+            ln["port"] = (0.0, sb)
+            ln["plh"] = [(sb, sb + pl, -1.0)]
+            ln["py0"] = sb + pl
+            ln["renf"] = [(sb, sb + sb, True)]
+            ln["bd_up"] = sb
+            ln["bd_dn"] = None
+            ln["eq_up"] = ("web", sb)
+            ln["eq_dn"] = None
+        elif ln["type"] == "rive_h":
+            ln["port"] = (W - sb, W)
+            ln["plh"] = [(W - sb - pl, W - sb, 1.0)]
+            ln["py0"] = W - sb - pl - pw
+            ln["renf"] = [(W - 2 * sb, W - sb, False)]
+            ln["bd_up"] = None
+            ln["bd_dn"] = W - sb
+            ln["eq_up"] = None
+            ln["eq_dn"] = ("web", W - sb)
+        else:
+            cy = ln["cy"]
+            ln["port"] = (cy - 148.0, cy - 88.0)
+            ln["port2"] = (cy + 88.0, cy + 148.0)
+            ln["plh"] = [(cy - 88.0, cy - 80.0, -1.0),
+                         (cy + 80.0, cy + 88.0, 1.0)]
+            ln["py0"] = cy - 80.0          # 1er tube (2e = cy..cy+80)
+            ln["renf"] = [(cy - 88.0, cy - 28.0, True),
+                          (cy + 28.0, cy + 88.0, False)]
+            ln["bd_up"] = cy + 148.0
+            ln["bd_dn"] = cy - 148.0
+            ln["eq_up"] = ("mouth", cy + 91.0)
+            ln["eq_dn"] = ("mouth", cy - 91.0)
+
+    # ---- section 1 : porteuses en troncons + renforts dos a dos ----
+    cuts = [0.0] + cxs + [float(L)]
+    troncons = [(cuts[j], cuts[j + 1]) for j in range(len(cuts) - 1)]
+    n_tr = 0
+    def perc_piece(yw_a, yw_b, xa, xb):
+        # v35-4 : renvoie les cylindres D50 pas 100 ; ils seront
+        # COUPES dans la toile (vrais trous) au lieu d'etre
+        # poses dessus
+        trous = []
+        xh = (math.floor(xa / 100.0) + 1) * 100.0
+        while xh < xb - 60.0:
+            trous.append(Part.makeCylinder(
+                25.0, t + 10.0,
+                App.Vector(xh, yw_a - 5.0,
+                           z_haut - sh / 2.0 - 25.0),
+                App.Vector(0, 1, 0)))
+            CTX["perc_port"].append((xh, (yw_a + yw_b) / 2.0))
+            xh += 100.0
+        return trous
+
+    def piece_c(ya, yb, flip_r, xa, xb, nom):
+        obj = profil_c_y(doc, xa, ya, xb, yb, z_struct, flip_r,
+                         nom=nom)
+        if flip_r:
+            yw_a, yw_b = ya, ya + t
+        else:
+            yw_a, yw_b = yb - t, yb
+        CTX["porteuses" if nom == "Porteur" else "renforts"].append(
+            (xa, ya, xb, yb))
+        enregistrer_nom("Porteur C 60x300 l=%d" % int(xb - xa))
+        trous = perc_piece(yw_a, yw_b, xa, xb)
+        if trous:
+            obj.Shape = obj.Shape.cut(Part.makeCompound(trous))
+
+    for ln in lignes:
+        for (xa, xb) in troncons:
+            y0p, y1p = ln["port"]
+            piece_c(y0p, y1p, ln.get("flip", False), xa, xb,
+                    "Porteur")
+            n_tr += 1
+            if "port2" in ln:
+                y0q, y1q = ln["port2"]
+                piece_c(y0q, y1q, True, xa, xb, "Porteur")
+                n_tr += 1
+        for (ya, yb, flip_r) in ln.get("renf", []):
+            for j in range(len(cxs) - 1):
+                xa = cxs[j] + phl / 2.0 + 100.0
+                xb = cxs[j + 1] - phl / 2.0 - 100.0
+                if xb - xa < 200.0:
+                    continue
+                piece_c(ya, yb, flip_r, xa, xb, "Renfort")
+    print("Porteuses : %d lignes, %d troncons" % (n_p, n_tr))
+
+    # ---- section 2 : poteaux, platines, vis ------------------------
+    for ln in lignes:
+        if ln["type"] == "milieu":
+            cy = ln["cy"]
+            tubes = [(cy - 80.0, cy), (cy, cy + 80.0)]
+            yps, yps_h = cy - 150.0, 300.0
+            plh_list = ln["plh"]
+        else:
+            yc = ln["py0"] + pw / 2.0
+            tubes = [(ln["py0"], ln["py0"] + pw)]
+            yps, yps_h = yc - 100.0, 200.0
+            plh_list = ln["plh"]
+        for cx in cxs:
+            for (ta, tb) in tubes:
+                tube = Part.makeBox(pw, tb - ta, z_haut - 8.0,
+                                    App.Vector(cx - pw / 2.0, ta, 8.0))
+                enregistrer(doc, "Poteau", tube, (0.5, 0.5, 0.55))
+                enregistrer_nom("Tube poteau 80x80 l=%d" % int(z_haut - 8.0))
+                CTX["poteaux"].append((cx, (ta + tb) / 2.0))
+            ps = Part.makeBox(psl, yps_h, pl,
+                              App.Vector(cx - psl / 2.0, yps, 0.0))
+            enregistrer(doc, "Platine sol", ps, (0.4, 0.4, 0.45))
+            if yps_h > 250.0:
+                enregistrer_nom("Platine sol 300x200 ep8")
+            else:
+                enregistrer_nom("Platine sol 200x200 ep8")
+            for (ya, yb, sgn) in plh_list:
+                ph = Part.makeBox(phl, pl, phh,
+                                  App.Vector(cx - phl / 2.0, ya,
+                                             z_haut - phh))
+                enregistrer(doc, "Platine haute", ph, (0.4, 0.4, 0.45))
+                enregistrer_nom("Platine haute %dx%d ep8"
+                                % (int(phl), int(phh)))
+                # v35-4 : fixation de la platine = 4 vis M12 x30
+                # en CARRE (2 colonnes a +/-75 de l'axe du poteau,
+                # 2 rangees a +/-75 de la mi-hauteur de la platine,
+                # soit un carre de 150 x 150) au lieu de 4 vis
+                # x120 alignees a mi-hauteur ; les vis M12 x120
+                # restent uniquement sur les poteaux de garde-corps
+                # (2 par poteau)
+                for xv in (cx - 75.0, cx + 75.0):
+                    for zv in (z_haut - phh + 75.0, z_haut - 75.0):
+                        if sgn < 0:
+                            faire_vis(doc, App.Vector(xv, yb, zv),
+                                      App.Vector(0, -1, 0), 30.0)
+                        else:
+                            faire_vis(doc, App.Vector(xv, ya, zv),
+                                      App.Vector(0, 1, 0), 30.0)
+                        enregistrer_nom("Vis M12 x30")
+
+    # ---- section 3 : solives (grille globale) ----------------------
+    xs = []
+    x = 0.0
+    while x + sb <= L - sb + 1e-9:
+        xs.append(x)
+        x += P["PasSolives"]
+    xs.append(L - sb)
+    dernier = xs[-1] - xs[-2]
+    off = (dernier - arrondi_inf(dernier, M_FAB)) / 2.0
+    xs = [v + off for v in xs]
+    xs[-1] = L - sb - off
+    zones_p = [(c - phl / 2.0, c + phl / 2.0) for c in cxs]
+    for i in range(len(xs)):
+        for (za, zb) in zones_p:
+            if xs[i] + sb > za + 10.0 and xs[i] < zb - 10.0:
+                fait = False
+                for cand in (za - sb - jeu, zb + jeu):
+                    ga = cand - (xs[i - 1] if i > 0 else -1e18)
+                    gb = (xs[i + 1] if i < len(xs) - 1 else 1e18) - cand
+                    if (ga <= P["PasSolives"] + 1e-9
+                            and gb <= P["PasSolives"] + 1e-9
+                            and cand >= 0.0 and cand + sb <= L):
+                        xs[i] = cand
+                        fait = True
+                        break
+                if not fait:
+                    print("Solives : solive en face d'une platine (x=%d),"
+                          " grille conservee" % int(xs[i]))
+    print("Solives : %d, de x=%d a x=%d (pas %d)"
+          % (len(xs), int(xs[0]), int(xs[-1]), int(P["PasSolives"])))
+
+    # baies entre lignes de porteuses + infos equerres
+    bays = []
+    for k in range(len(lignes) - 1):
+        blo = lignes[k]["bd_up"]
+        bhi = lignes[k + 1]["bd_dn"]
+        if blo is None or bhi is None:
+            continue
+        bays.append((blo, bhi, lignes[k]["eq_up"],
+                     lignes[k + 1]["eq_dn"]))
+
+    def faire_equerre(xv, p1a, p1b, p2a, p2b, z0e, z1e):
+        ya1, yb1 = min(p1a, p1b), max(p1a, p1b)
+        ya2, yb2 = min(p2a, p2b), max(p2a, p2b)
+        b1 = Part.makeBox(3.0, yb1 - ya1, z1e - z0e,
+                          App.Vector(xv + sb, ya1, z0e))
+        b2 = Part.makeBox(sb, yb2 - ya2, z1e - z0e,
+                          App.Vector(xv + 3.0, ya2, z0e))
+        enregistrer(doc, "Equerre", Part.makeCompound([b1, b2]),
+                    (0.75, 0.45, 0.15))
+        CTX["equerres"].append((xv + 3.0, min(ya1, ya2),
+                                xv + sb + 3.0, max(yb1, yb2)))
+        enregistrer_nom("Equerre tole pliee L 60x300 h280")
+        # 4 vis M12 patte 300 (patte + toile de solive)
+        for k in range(4):
+            yv = ya1 + (k + 0.5) * (yb1 - ya1) / 4.0
+            faire_vis(doc, App.Vector(xv + sb + 3.0, yv, z_haut - 150.0),
+                      App.Vector(-1, 0, 0), 8.0)
+            enregistrer_nom("Vis M12 x8")
+        # 2 vis M12 patte 60 (entreaxe 200, vers toile obstacle)
+        d = 1.0 if p1b > p1a else -1.0
+        for zv in (z_haut - 250.0, z_haut - 50.0):
+            faire_vis(doc, App.Vector(xv + sb / 2.0, fce + 3.0 * d, zv),
+                      App.Vector(0, -d, 0), l_vis2)
+            enregistrer_nom("Vis M12 x%d" % int(l_vis2))
+
+    n_seg = 0
+    n_eq = 0
+    for (blo, bhi, eq_lo, eq_hi) in bays:
+        ya = blo + jeu
+        seg = arrondi_inf(bhi - jeu - ya, M_FAB)
+        yb = ya + seg
+        for xv in xs:
+            obj = profil_c_x(doc, xv, ya, xv + sb, yb, z_struct)
+            CTX["solives"].append((xv, ya, xv + sb, yb))
+            enregistrer_nom("Solive C 60x300 l=%d" % int(seg))
+            n_seg += 1
+            trous = []
+            yh = (math.floor(ya / 100.0) + 1) * 100.0
+            while yh < yb - 150.0:
+                trous.append(Part.makeCylinder(
+                    25.0, sb + 10.0,
+                    App.Vector(xv - 5.0, yh,
+                               z_haut - sh / 2.0 - 25.0),
+                    App.Vector(1, 0, 0)))
+                CTX["perc_sol"].append((xv + sb / 2.0, yh))
+                yh += 100.0
+            if trous:
+                obj.Shape = obj.Shape.cut(
+                    Part.makeCompound(trous))
+            for (sens, ext, eq) in ((1, blo, eq_lo), (-1, bhi, eq_hi)):
+                if eq is None:
+                    continue
+                typ, fce = eq
+                # d = +1 : segment au-dessus de l'obstacle
+                d = float(sens)
+                if typ == "mouth":
+                    p2a, p2b = fce, fce + 60.0 * d
+                    p1a, p1b = fce + 60.0 * d, fce + 360.0 * d
+                else:
+                    p2a, p2b = fce, fce + 3.0 * d
+                    p1a, p1b = fce + 3.0 * d, fce + 303.0 * d
+                pres_platine = False
+                for c in cxs:
+                    if abs(xv + sb / 2.0 - c) <= phl / 2.0:
+                        pres_platine = True
+                l_vis2 = 17.0 if pres_platine else 9.0
+                faire_equerre(xv, p1a, p1b, p2a, p2b,
+                              z_haut - 283.0, z_haut - 3.0)
+                n_eq += 1
+    print("Solives : %d segments (l=%d), %d equerres"
+          % (n_seg, int(seg), n_eq))
+
+    # ---- section 5 : plancher (bac acier nervure + dalles) ---------
+    wu = P["BacLargUtile"]
+    pas_n = P["BacPasNervure"]
+    bni = P["BacLargNervInf"]
+    bns = P["BacLargNervSup"]
+    bep = P["BacEp"]
+    rcc = P["BacRecouvCote"]
+    rcl = P["BacRecouv"]
+    lgmax = P["BacLgMax"]
+
+    nb_nerv = max(int(round(wu / pas_n)), 1)
+    pas_reel = wu / float(nb_nerv)
+    # v34-4 : NERVURE DE RIVE SUR LE PORTEUR : grille ancree sur
+    # l'axe du porteur de rive (platine en y = 0..sb, axe a sb/2)
+    y_axe_rive = sb / 2.0
+    y_org_bac = y_axe_rive - pas_reel / 2.0
+    n_by = max(int(math.ceil((W - y_org_bac) / wu)), 1)
+    reste_b = W - (y_org_bac + (n_by - 1) * wu)
+    if n_by > 1 and reste_b < pas_reel:
+        n_by -= 1
+        print("Plancher : bande de rive de %d mm sans feuille de"
+              " bac (inferieure a une onde de %d mm)"
+              % (int(W - (y_org_bac + n_by * wu)), int(pas_reel)))
+    print("Plancher : nervure de rive posee sur le porteur (axe a"
+          " %d mm, pied sur la platine)" % int(y_axe_rive))
+
+    # feuilles selon X : raccords centres sur une solive,
+    # recouvrement BacRecouv, longueurs maxi BacLgMax
+    # v35-4 : le plancher s'arrete aux BOUTS DES SOLIVES (plus de
+    # debord au-dela de la ligne de solives : avant, le bac et
+    # les dalles debordaient de la rentree de 20 mm de chaque
+    # cote et rentraient dans les poteaux du garde-corps)
+    x_pl0 = xs[0]
+    x_pl1 = xs[-1] + sb
+    centres_s = [xv + sb / 2.0 for xv in xs]
+    feuilles = []
+    deb = x_pl0
+    while True:
+        # v35 : derniere feuille directe si le reste tient dans une
+        # seule longueur (evite un raccord inutile)
+        if x_pl1 - deb <= lgmax + 1e-9:
+            feuilles.append((deb, x_pl1))
+            break
+        coupe = None
+        for c in centres_s:
+            if (c > deb + 1.0 and c + rcl / 2.0 <= deb + lgmax + 1e-9
+                    and c + rcl / 2.0 < x_pl1 - 1.0):
+                coupe = c
+        if coupe is None:
+            feuilles.append((deb, x_pl1))
+            break
+        feuilles.append((deb, coupe + rcl / 2.0))
+        deb = coupe - rcl / 2.0
+
+    rampe = math.sqrt(((bni - bns) / 2.0) ** 2 + bh ** 2)
+    dev_pas = (pas_reel - bni) + 2.0 * rampe + bns
+    k_dev = dev_pas / pas_reel
+    n_fx = 0
+    for ry in range(n_by):
+        y_cov = y_org_bac + ry * wu
+        y0 = max(0.0, y_cov - (rcc if ry > 0 else 0.0))
+        y1 = min(W, y_cov + wu)
+        centres_n = []
+        k0 = max(int(math.ceil((y0 + bni / 2.0 - y_axe_rive)
+                               / pas_reel - 1e-9)), 0)
+        k1 = int(math.floor((y1 - bni / 2.0 - y_axe_rive)
+                            / pas_reel + 1e-9))
+        for k in range(k0, k1 + 1):
+            centres_n.append(y_axe_rive + pas_reel * k)
+        for (fx0, fx1) in feuilles:
+            formes = [Part.makeBox(fx1 - fx0, y1 - y0, bep,
+                                   App.Vector(fx0, y0, z_plq))]
+            for yc in centres_n:
+                yg = min(max(yc - bns / 2.0, y0), y1)
+                yd = min(max(yc + bns / 2.0, y0), y1)
+                ypg = min(max(yc - bni / 2.0, y0), y1)
+                ypd = min(max(yc + bni / 2.0, y0), y1)
+                if ypd - ypg < 1.0:
+                    continue
+                pts_n = [App.Vector(fx0, ypg, z_haut),
+                         App.Vector(fx0, yg, z_plq),
+                         App.Vector(fx0, yd, z_plq),
+                         App.Vector(fx0, ypd, z_haut),
+                         App.Vector(fx0, ypg, z_haut)]
+                nerv = Part.Face(Part.makePolygon(pts_n)).extrude(
+                    App.Vector(fx1 - fx0, 0.0, 0.0))
+                formes.append(nerv)
+            enregistrer(doc, "Bac", Part.makeCompound(formes),
+                        (0.55, 0.6, 0.65))
+            CTX["bac"].append((fx0, y0, fx1, y1, centres_n))
+            enregistrer_nom("Feuille bac acier %d x %d ep %.2f"
+                            % (int(fx1 - fx0), int(wu), bep))
+            CTX["masse_bac"] = CTX.get("masse_bac", 0.0) + \
+                (fx1 - fx0) * wu * k_dev * bep * 7.85e-6
+            n_fx += 1
+    print("Plancher : %d rangees de bac, %d feuilles, nervures pas"
+          " %d (developpe x%.3f)" % (n_by, n_fx, int(pas_reel), k_dev))
+
+    # dalles agglo, joints perdus
+    dlg = P["DalleLg"]
+    dlr = P["DalleLarg"]
+    dep = P["DalleEp"]
+    nx = int((x_pl1 - x_pl0) // dlr)
+    dx_r = (x_pl1 - x_pl0) - nx * dlr
+    cols = [dlr] * nx
+    if dx_r > 1.0:
+        # v35-1 : la bande du bord droit est COMBLEE par des
+        # decoupes longitudinales de dalles (plus de vide)
+        cols.append(dx_r)
+        print("Plancher : bande de %d mm au bord droit du plancher"
+              " comblee par decoupes longitudinales de dalles"
+              % int(dx_r))
+    n_de = 0
+    n_dd = 0
+    x0d = x_pl0
+    for i in range(len(cols)):
+        dc = cols[i]
+        yd = -(dlg / 2.0 if i % 2 else 0.0)
+        while yd < W - 1.0:
+            ya = max(0.0, yd)
+            yb = min(W, yd + dlg)
+            entiere = (ya == yd and yb == yd + dlg and dc == dlr)
+            enregistrer(doc, "Dalle",
+                        Part.makeBox(dc, yb - ya, dep,
+                                     App.Vector(x0d, ya, z_bac1)),
+                        (0.8, 0.75, 0.6))
+            CTX["dalles"].append((x0d, ya, x0d + dc, yb))
+            if entiere:
+                enregistrer_nom("Dalle agglo %d x %d ep %d"
+                                % (int(dlg), int(dlr), int(dep)))
+                n_de += 1
+            elif dc == dlr:
+                enregistrer_nom("Decoupe dalle agglo %d x %d ep %d"
+                                % (int(yb - ya), int(dlr), int(dep)))
+                n_dd += 1
+            else:
+                enregistrer_nom("Decoupe dalle longitudinale %d x %d"
+                                " ep %d"
+                                % (int(yb - ya), int(dc), int(dep)))
+                n_dd += 1
+            yd += dlg
+        x0d += dc
+    print("Plancher : %d dalles entieres, %d decoupes (joints perdus)"
+          % (n_de, n_dd))
+
+    # ---- section 6 : escalier (type A = palier autoportant) --------
+    # reperage peripherique : cote 1 = GAUCHE (x=0), 2 = DROITE
+    # (x=L), 3 = FACE (y=0), 4 = DERRIERE (y=W) ; u = coordonnee
+    # le long du cote, t = distance vers l'EXTERIEUR
+    cote_e = int(P["EscalierCote"])
+    if cote_e < 1 or cote_e > 4:
+        cote_e = 3
+    type_e = int(P["EscalierType"])
+    ulen_e = W if cote_e in (1, 2) else L
+    u_esc = P["EscalierPos"]
+    if u_esc <= 0.0:
+        u_esc = snap50(ulen_e / 2.0)
+    u_esc = min(max(u_esc, snap50(P["PalierLg"] / 2.0)),
+                ulen_e - snap50(P["PalierLg"] / 2.0))
+
+    def pt_cote(cote, u, t, z):
+        if cote == 1:
+            return App.Vector(xs[0] - t, u, z)
+        if cote == 2:
+            return App.Vector(L + t, u, z)
+        if cote == 3:
+            return App.Vector(u, -t, z)
+        return App.Vector(u, W + t, z)
+
+    def axes_cote(cote):
+        # (vecteur le long de u, vecteur vers l'exterieur)
+        if cote == 1:
+            return (App.Vector(0, 1, 0), App.Vector(-1, 0, 0))
+        if cote == 2:
+            return (App.Vector(0, 1, 0), App.Vector(1, 0, 0))
+        if cote == 3:
+            return (App.Vector(1, 0, 0), App.Vector(0, -1, 0))
+        return (App.Vector(1, 0, 0), App.Vector(0, 1, 0))
+
+    def rect_cote(cote, ua, ta, ub, tb):
+        c1 = pt_cote(cote, min(ua, ub), min(ta, tb), 0.0)
+        c2 = pt_cote(cote, max(ua, ub), max(ta, tb), 0.0)
+        return (min(c1.x, c2.x), min(c1.y, c2.y),
+                max(c1.x, c2.x), max(c1.y, c2.y))
+
+    def box_cote(cote, ua, ta, ub, tb, za, zb, nom, coul=None):
+        x0, y0, x1, y1 = rect_cote(cote, ua, ta, ub, tb)
+        b = Part.makeBox(x1 - x0, y1 - y0, zb - za,
+                         App.Vector(x0, y0, za))
+        return enregistrer(doc, nom, b, coul)
+
+    if type_e == 1:
+        giron = P["EscalierGiron"]
+        h_dem = P["EscalierMarcheHaut"]
+        pal_lg = P["PalierLg"]
+        pal_la = P["PalierLarg"]
+        esc_la = P["EscalierLarg"]
+        n_m = int(math.ceil(zf / h_dem))
+        h_m = zf / float(n_m)
+        blond = 2.0 * h_m + giron
+        emprise = (n_m - 1) * giron
+        print("Escalier type A : %d marches h=%.2f, giron %d,"
+              " blondel %.1f (590-670), emprise %d"
+              % (n_m - 1, h_m, int(giron), blond, int(emprise)))
+        if blond < 590.0 or blond > 670.0:
+            print("Escalier : blondel %.1f HORS plage 590-670"
+                  " (modifier giron ou hauteur marche)" % blond)
+        u0p = snap50(u_esc - pal_lg / 2.0)
+        u1p = u0p + pal_lg
+        # v35-1 : palier LONGITUDINAL accroche a la plateforme :
+        # porteur le long du bord exterieur du palier, porte par
+        # 2 poteaux aux coins exterieurs ; solives
+        # perpendiculaires (vers l'exterieur) equerrees au porteur
+        # de rive de la plateforme d'un cote et au porteur du
+        # palier de l'autre ; deck tole ep3 ; garde-corps sur les
+        # 3 cotes exposes
+        z0p = z_struct
+        t_por = pal_la - sb
+
+        def poutre_pal(ua, ta, ub, tb, flip, nom):
+            x0, y0, x1, y1 = rect_cote(cote_e, ua, ta, ub, tb)
+            if (x1 - x0) >= (y1 - y0):
+                return profil_c_y(doc, x0, y0, x1, y1, z0p, flip,
+                                  nom=nom)
+            return profil_c_x(doc, x0, y0, x1, y1, z0p, nom=nom)
+
+        # porteur du palier (le long du bord exterieur)
+        # v35-5 : trous D50 pas 100 dans la toile (comme les
+        # porteuses de la plateforme), decoupe booleenne
+        r_por = rect_cote(cote_e, u0p, t_por, u1p, pal_la)
+        obj_por = poutre_pal(u0p, t_por, u1p, pal_la, False,
+                             "Porteur palier")
+        enregistrer_nom("Porteur C 60x300 l=%d" % int(pal_lg))
+        CTX["esc_top"].append(("R",) + r_por)
+
+        def percer_pal(objp, r, ctx_list):
+            # v35-5 : trous D50 pas 100 dans la toile d'une piece
+            # du palier (meme modele que les pieces de la
+            # plateforme) ; la toile est toujours du cote +X
+            # (piece le long de Y) ou +Y (piece le long de X)
+            x0r, y0r, x1r, y1r = r
+            trous = []
+            if (x1r - x0r) >= (y1r - y0r):
+                p0, p1 = x0r, x1r
+                dir_v = App.Vector(0, -1, 0)
+
+                def base_t(ph):
+                    return App.Vector(ph, y1r + 5.0,
+                                      z_haut - sh / 2.0 - 25.0)
+            else:
+                p0, p1 = y0r, y1r
+                dir_v = App.Vector(-1, 0, 0)
+
+                def base_t(ph):
+                    return App.Vector(x1r + 5.0, ph,
+                                      z_haut - sh / 2.0 - 25.0)
+            ph = (math.floor(p0 / 100.0) + 1) * 100.0
+            while ph < p1 - 150.0:
+                cyl = Part.makeCylinder(25.0, sb + 10.0, base_t(ph),
+                                        dir_v)
+                trous.append(cyl)
+                cp = base_t(ph)
+                ctx_list.append((cp.x, cp.y))
+                ph += 100.0
+            if trous:
+                objp.Shape = objp.Shape.cut(
+                    Part.makeCompound(trous))
+
+        percer_pal(obj_por, r_por, CTX["perc_port"])
+        # 2 poteaux aux coins exterieurs + platines sol
+        for uu in (u0p + 100.0, u1p - 100.0):
+            cc = pt_cote(cote_e, uu, pal_la - 40.0, 0.0)
+            tube = Part.makeBox(pw, pw, z0p - 8.0,
+                                App.Vector(cc.x - pw / 2.0,
+                                           cc.y - pw / 2.0, 8.0))
+            enregistrer(doc, "Poteau palier", tube,
+                        (0.5, 0.5, 0.55))
+            enregistrer_nom("Poteau palier 80x80 l=%d"
+                            % int(z0p - 8.0))
+            ps = Part.makeBox(psl, psl, pl,
+                              App.Vector(cc.x - psl / 2.0,
+                                         cc.y - psl / 2.0, 0.0))
+            enregistrer(doc, "Platine sol", ps, (0.4, 0.4, 0.45))
+            enregistrer_nom("Platine sol 200x200 ep8")
+            # v35-5 : platine haute en applique sur la toile du
+            # porteur du palier + 4 vis M12 x30 en carre (meme
+            # fixation que les poteaux de la plateforme) ; la
+            # toile est du cote +X (porteur le long de Y) ou +Y
+            # (porteur le long de X) du rectangle du porteur
+            if (r_por[2] - r_por[0]) < (r_por[3] - r_por[1]):
+                plh_p = Part.makeBox(
+                    8.0, phl, phh,
+                    App.Vector(r_por[2] - 11.0, uu - phl / 2.0,
+                               z_haut - phh))
+                dir_v = App.Vector(1, 0, 0)
+            else:
+                plh_p = Part.makeBox(
+                    phl, 8.0, phh,
+                    App.Vector(uu - phl / 2.0, r_por[3] - 11.0,
+                               z_haut - phh))
+                dir_v = App.Vector(0, 1, 0)
+            enregistrer(doc, "Platine haute", plh_p,
+                        (0.4, 0.4, 0.45))
+            enregistrer_nom("Platine haute %dx%d ep8"
+                            % (int(phl), int(phh)))
+            for uv in (uu - 75.0, uu + 75.0):
+                for zv in (z_haut - phh + 75.0, z_haut - 75.0):
+                    if (r_por[2] - r_por[0]) < (r_por[3] - r_por[1]):
+                        p_vis = App.Vector(r_por[2] - 11.0, uv, zv)
+                    else:
+                        p_vis = App.Vector(uv, r_por[3] - 11.0, zv)
+                    faire_vis(doc, p_vis, dir_v, 30.0)
+                    enregistrer_nom("Vis M12 x30")
+        # v35-5 : plancher du palier = BAC ACIER NERVURE + DALLES
+        # agglo (meme principe que la plateforme, la tole ep3 est
+        # supprimee) ; nervures posees sur les solives du palier
+        r_pl = rect_cote(cote_e, u0p, 0.0, u1p, pal_la)
+        x0pl, y0pl, x1pl, y1pl = r_pl
+        n_nerv = max(int(round(pal_la / pas_reel)), 1)
+        dep_n = (pal_la - (n_nerv - 1) * pas_reel) / 2.0
+        u3pl, t3pl = axes_cote(cote_e)
+        formes_bp = [Part.makeBox(x1pl - x0pl, y1pl - y0pl, bep,
+                                  App.Vector(x0pl, y0pl, z_plq))]
+        for k in range(n_nerv):
+            tc = dep_n + k * pas_reel
+            tg0 = min(max(tc - bni / 2.0, 0.0), pal_la)
+            tg1 = min(max(tc + bni / 2.0, 0.0), pal_la)
+            ts0 = min(max(tc - bns / 2.0, 0.0), pal_la)
+            ts1 = min(max(tc + bns / 2.0, 0.0), pal_la)
+            if tg1 - tg0 < 1.0:
+                continue
+            pts_n = [pt_cote(cote_e, u0p, tg0, z_haut),
+                     pt_cote(cote_e, u0p, ts0, z_plq),
+                     pt_cote(cote_e, u0p, ts1, z_plq),
+                     pt_cote(cote_e, u0p, tg1, z_haut),
+                     pt_cote(cote_e, u0p, tg0, z_haut)]
+            nerv = Part.Face(Part.makePolygon(pts_n)).extrude(
+                u3pl * (u1p - u0p))
+            formes_bp.append(nerv)
+        enregistrer(doc, "Bac", Part.makeCompound(formes_bp),
+                    (0.55, 0.6, 0.65))
+        CTX["bac"].append((x0pl, y0pl, x1pl, y1pl, []))
+        enregistrer_nom("Feuille bac acier %d x %d ep %.2f"
+                        % (int(pal_lg), int(pal_la), bep))
+        CTX["masse_bac"] = CTX.get("masse_bac", 0.0) + \
+            pal_lg * pal_la * k_dev * bep * 7.85e-6
+        # dalles agglo du palier (joints perdus, comme la plateforme)
+        n_dp = int((u1p - u0p) // dlr)
+        dxp = (u1p - u0p) - n_dp * dlr
+        cols_p = [dlr] * n_dp
+        if dxp > 1.0:
+            cols_p.append(dxp)
+        u0d = u0p
+        for i in range(len(cols_p)):
+            dc = cols_p[i]
+            td = -(dlg / 2.0 if i % 2 else 0.0)
+            while td < pal_la - 1.0:
+                ta2 = max(0.0, td)
+                tb2 = min(pal_la, td + dlg)
+                entiere = (ta2 == td and tb2 == td + dlg
+                           and dc == dlr)
+                box_cote(cote_e, u0d, ta2, u0d + dc, tb2,
+                         z_bac1, z_bac1 + dep, "Dalle",
+                         (0.8, 0.75, 0.6))
+                CTX["dalles"].append(
+                    rect_cote(cote_e, u0d, ta2, u0d + dc, tb2))
+                if entiere:
+                    enregistrer_nom("Dalle agglo %d x %d ep %d"
+                                    % (int(dlg), int(dlr), int(dep)))
+                else:
+                    enregistrer_nom(
+                        "Decoupe dalle agglo %d x %d ep %d"
+                        % (int(tb2 - ta2), int(dc), int(dep)))
+                td += dlg
+            u0d += dc
+        # solives du palier (perpendiculaires) + 2 equerres chacune
+        # v35-5 : si la moitie du palier est plus petite que le pas
+        # des solives (ex palier 1000, pas 800), UNE SEULE solive
+        # CENTREE sous le palier (plus de solives quasi superposees)
+        us_sol = []
+        if (u1p - u0p) / 2.0 < P["PasSolives"]:
+            us_sol.append((u0p + u1p - sb) / 2.0)
+        else:
+            u_sol = u0p
+            while u_sol + sb <= u1p + 1e-9:
+                us_sol.append(u_sol)
+                u_sol += P["PasSolives"]
+            if us_sol and us_sol[-1] < u1p - sb - 1e-9:
+                us_sol.append(u1p - sb)
+        t_out = t_por - jeu
+        z_eq0 = z_haut - 283.0
+        z_eq1 = z_haut - 3.0
+        u3eq, t3eq = axes_cote(cote_e)
+
+        def equerre_pal(u_s, t_bout, sens):
+            # v35-3 : equerre du palier construite dans le repere
+            # du cote (valable pour les 4 cotes) : patte 300 le
+            # long de la toile de la solive palier (toile cote
+            # u_s+sb), patte 60 en travers au bout ; sens = +1
+            # vers t croissant (cote plateforme), -1 vers t
+            # decroissant (cote porteur du palier)
+            ta1 = t_bout + 3.0 * sens
+            tb1 = t_bout + 303.0 * sens
+            ta2 = t_bout - 3.0 * sens
+            tb2 = t_bout
+            r1 = rect_cote(cote_e, u_s + sb, min(ta1, tb1),
+                           u_s + sb + 3.0, max(ta1, tb1))
+            r2 = rect_cote(cote_e, u_s + 3.0, min(ta2, tb2),
+                           u_s + sb + 3.0, max(ta2, tb2))
+            b1 = Part.makeBox(r1[2] - r1[0], r1[3] - r1[1],
+                              z_eq1 - z_eq0,
+                              App.Vector(r1[0], r1[1], z_eq0))
+            b2 = Part.makeBox(r2[2] - r2[0], r2[3] - r2[1],
+                              z_eq1 - z_eq0,
+                              App.Vector(r2[0], r2[1], z_eq0))
+            enregistrer(doc, "Equerre",
+                        Part.makeCompound([b1, b2]),
+                        (0.75, 0.45, 0.15))
+            enregistrer_nom("Equerre tole pliee L 60x300 h280")
+            CTX["equerres"].append(
+                (r2[0], min(r1[1], r2[1]), r2[2],
+                 max(r1[3], r2[3])))
+            for k in range(4):
+                tv = min(ta1, tb1) + (k + 0.5) * 300.0 / 4.0
+                faire_vis(doc,
+                          pt_cote(cote_e, u_s + sb + 3.0, tv,
+                                  z_haut - 150.0),
+                          u3eq * -1.0, 8.0)
+                enregistrer_nom("Vis M12 x8")
+            for zv in (z_haut - 250.0, z_haut - 50.0):
+                faire_vis(doc,
+                          pt_cote(cote_e, u_s + sb / 2.0,
+                                  t_bout - 3.0 * sens, zv),
+                          t3eq * (-sens), 9.0)
+                enregistrer_nom("Vis M12 x9")
+
+        for u_sol in us_sol:
+            r_s = rect_cote(cote_e, u_sol, 0.0, u_sol + sb, t_out)
+            obj_s = poutre_pal(u_sol, 0.0, u_sol + sb, t_out, False,
+                               "Solive palier")
+            # v35-5 : trous D50 pas 100 dans la toile (solives
+            # identiques a celles de la plateforme)
+            percer_pal(obj_s, r_s, CTX["perc_sol"])
+            enregistrer_nom("Solive C 60x300 l=%d"
+                            % int(arrondi_inf(t_out)))
+            CTX["esc_top"].append(("R",) + r_s)
+            # equerre cote plateforme (bout de solive en t = 0)
+            equerre_pal(u_sol, 0.0, 1.0)
+            # equerre cote porteur du palier (bout en t = t_out)
+            equerre_pal(u_sol, t_out, -1.0)
+        print("Escalier : palier longitudinal %d x %d accroche par"
+              " equerres, 2 poteaux"
+              % (int(pal_lg), int(pal_la)))
+        # marches k = 1..n_m-1 : CAILLEBOTIS sans contremarche,
+        # poses et fixes sur les limons (v35-1)
+        u_ma = u_esc - esc_la / 2.0
+        for k in range(1, n_m):
+            ta = pal_la + (n_m - 1 - k) * giron
+            tb = pal_la + (n_m - k) * giron
+            xt0, yt0, xt1, yt1 = rect_cote(cote_e, u_ma, ta,
+                                           u_ma + esc_la, tb)
+            march = Part.makeBox(xt1 - xt0, yt1 - yt0, 30.0,
+                                 App.Vector(xt0, yt0,
+                                            k * h_m - 30.0))
+            enregistrer(doc, "Marche", march, (0.45, 0.5, 0.55))
+            enregistrer_nom("Marche caillebotis %d x %d"
+                            % (int(esc_la), int(giron)))
+            CTX["esc_top"].append(
+                ("R",) + rect_cote(cote_e, u_ma, ta, u_ma + esc_la,
+                                   tb))
+        # limons C 60x300 inclines (2 cotes)
+        # v35-3 : la ligne de nez du limon PASSE PAR LES NEZ des
+        # marches (nez de la marche k en t = pal_la +
+        # (n_m-1-k)*giron, z = k*h_m) ; dessus du limon = nez -
+        # 30 mm (epaisseur du caillebotis pose dessus)
+        pente = -h_m / giron
+
+        def z_nez(tt):
+            return zf - h_m + (tt - pal_la) * pente
+
+        u_l1 = u_esc - 400.0 - sb
+        u_l2 = u_esc + 400.0
+        t1 = pal_la - 100.0
+        t2 = pal_la + emprise + 150.0
+        z1 = z_nez(t1) - 30.0
+        z2 = z_nez(t2) - 30.0
+        dtot = t2 - t1
+        dz = z2 - z1
+        nlen = math.sqrt(dtot ** 2 + dz ** 2)
+        vt = dtot / nlen
+        vz = dz / nlen
+        u3e, t3e = axes_cote(cote_e)
+
+        def pt_limon(u, s, dp):
+            tt = t1 + s * vt + dp * vz
+            zz = z1 + s * vz - dp * vt
+            return pt_cote(cote_e, u, tt, zz)
+
+        def plaque_limon(u0l, larg, d1, d2):
+            a = pt_limon(u0l, 0.0, d1)
+            b = pt_limon(u0l, nlen, d1)
+            c = pt_limon(u0l, nlen, d2)
+            d = pt_limon(u0l, 0.0, d2)
+            poly = Part.makePolygon([a, b, c, d, a])
+            return Part.Face(poly).extrude(u3e * larg)
+
+        for uc in (u_l1, u_l2):
+            formes = [plaque_limon(uc, 3.0, 0.0, -300.0),
+                      plaque_limon(uc, 60.0, 0.0, -3.0),
+                      plaque_limon(uc, 60.0, -300.0, -297.0)]
+            enregistrer(doc, "Limon", Part.makeCompound(formes),
+                        (0.75, 0.45, 0.15))
+            enregistrer_nom("Limon C 60x300 l=%d (incline)"
+                            % int(nlen))
+            a = pt_limon(uc + sb / 2.0, 0.0, 0.0)
+            b = pt_limon(uc + sb / 2.0, nlen, 0.0)
+            CTX["esc_top"].append(("L", a.x, a.y, b.x, b.y))
+        # garde-corps d'escalier : poteaux 40x40 sur limons,
+        # lisses inclinees D30
+        for uc in (u_l1 + sb / 2.0, u_l2 + sb / 2.0):
+            k = 0
+            while t1 + k * 1500.0 < t2 - 300.0:
+                tc = t1 + k * 1500.0
+                zn = z_nez(tc)
+                box_cote(cote_e, uc - 20.0, tc - 20.0,
+                         uc + 20.0, tc + 20.0, zn - 150.0,
+                         zn + 1030.0, "Poteau GC escalier",
+                         (0.5, 0.5, 0.55))
+                enregistrer_nom("Poteau GC 40x40 l=1180")
+                k += 1
+        for uc in (u_l1 + sb / 2.0, u_l2 + sb / 2.0):
+            for zoff in (1000.0, 500.0):
+                pa = pt_cote(cote_e, uc, t2 - 100.0,
+                             z_nez(t2 - 100.0) + zoff)
+                pb = pt_cote(cote_e, uc, t1 + 100.0,
+                             z_nez(t1 + 100.0) + zoff)
+                d = pb - pa
+                ln = math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z)
+                cyl = Part.makeCylinder(
+                    15.0, ln, pa,
+                    App.Vector(d.x / ln, d.y / ln, d.z / ln))
+                enregistrer(doc, "Lisse escalier", cyl,
+                            (0.6, 0.6, 0.65))
+                enregistrer_nom("Lisse escalier D30 l=%d" % int(ln))
+        # v35-1 : garde-corps du palier : 3 cotes exposes (les 2
+        # extremites en u + le bord exterieur), PAS de plinthe
+        # (deck tole mince) ; ouverture a la tete d'escalier
+        bw_esc = snap50(max(P["BarriereLarg"],
+                            P["EscalierLarg"] + 200.0))
+        oa_g = u_esc - bw_esc / 2.0
+        ob_g = u_esc + bw_esc / 2.0
+        z_gp_top = zf + P["GCHautLisse"] + 30.0
+        gp_posts = [(u0p + 20.0, 20.0),
+                    (u0p + 20.0, pal_la - 20.0),
+                    (u1p - 20.0, 20.0),
+                    (u1p - 20.0, pal_la - 20.0)]
+        fixes_g = [u0p + 20.0]
+        if oa_g - 20.0 > u0p + 20.0 + 1.0:
+            fixes_g.append(oa_g - 20.0)
+        if ob_g + 20.0 < u1p - 20.0 - 1.0:
+            fixes_g.append(ob_g + 20.0)
+        fixes_g.append(u1p - 20.0)
+        for j in range(len(fixes_g) - 1):
+            a, b = fixes_g[j], fixes_g[j + 1]
+            if b - a <= 1.0:
+                continue
+            if oa_g < b and ob_g > a:
+                continue
+            n_int = max(int(math.ceil((b - a)
+                                      / P["GCEntraxeMax"])), 1)
+            step = arrondi_sup((b - a) / n_int, M_FAB)
+            for k2 in range(1, n_int):
+                gp_posts.append((a + k2 * step, pal_la - 20.0))
+        gp_faits = []
+        for (ug, tg) in gp_posts:
+            cle2 = (int(round(ug / 50.0)), int(round(tg / 50.0)))
+            if cle2 in gp_faits:
+                continue
+            gp_faits.append(cle2)
+            box_cote(cote_e, ug - 20.0, tg - 20.0, ug + 20.0,
+                     tg + 20.0, zf, z_gp_top, "Poteau GC palier",
+                     (0.5, 0.5, 0.55))
+            enregistrer_nom("Poteau GC 40x40 l=%d"
+                            % int(z_gp_top - zf))
+            ppc = pt_cote(cote_e, ug, tg, 0.0)
+            CTX["gc_posts"].append((ppc.x, ppc.y))
+
+        def tube_gp(p1, p2):
+            d = p2 - p1
+            ln = math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z)
+            cyl = Part.makeCylinder(15.0, ln, p1,
+                                    App.Vector(d.x / ln, d.y / ln,
+                                               0.0))
+            enregistrer(doc, "Lisse GC", cyl, (0.6, 0.6, 0.65))
+            enregistrer_nom("Tube lisse D30 l=%d" % int(ln))
+            CTX["gc_tubes"].append((p1.x, p1.y, p2.x, p2.y))
+
+        for zl in (zf + P["GCHautLisse"], zf + P["GCSousLisse"]):
+            # cotes des 2 extremites en u
+            tube_gp(pt_cote(cote_e, u0p - 16.0, 20.0, zl),
+                    pt_cote(cote_e, u0p - 16.0, pal_la + 16.0, zl))
+            tube_gp(pt_cote(cote_e, u1p + 16.0, 20.0, zl),
+                    pt_cote(cote_e, u1p + 16.0, pal_la + 16.0, zl))
+            # bord exterieur, coupe devant la tete d'escalier
+            for (ra2, rb2) in ((u0p - 16.0, oa_g - 20.0),
+                               (ob_g + 20.0, u1p + 16.0)):
+                if rb2 - ra2 > 1.0:
+                    tube_gp(pt_cote(cote_e, ra2, pal_la + 16.0, zl),
+                            pt_cote(cote_e, rb2, pal_la + 16.0, zl))
+        # coudes plastique articule aux 2 angles exterieurs
+        # du palier (lisse + sous-lisse par angle)
+        enregistrer_nom("Coude plastique articule D30", 4)
+        # vues : profil de l'escalier pour la vue du cote concerne
+        esc_items = CTX["esc_face"] if cote_e in (3, 4) \
+            else CTX["esc_droite"]
+        esc_items.append(("L", u0p, zf - 3.0, u1p, zf - 3.0))
+        for k in range(1, n_m):
+            # v35-1 : marches caillebotis sans contremarche :
+            # seules les lignes de nez sont tracees
+            esc_items.append(("L", u_ma, k * h_m,
+                              u_ma + esc_la, k * h_m))
+    elif type_e in (2, 3):
+        print("Escalier : type %d prevu en v36/v37 (B = applique"
+              " en facade, C = enclave dans la tremie), ignore"
+              % type_e)
+
+    # ---- section 7 : garde-corps peripherique + barrieres ----------
+    gc_code = str(int(P["GardeCorps"])).zfill(4)
+    prot = {}
+    for c in (1, 2, 3, 4):
+        prot[c] = (gc_code[c - 1] == "1")
+    if type_e == 1 and not prot[cote_e]:
+        print("Garde-corps : cote %d non protegee mais escalier"
+              " type A present -> garde-corps FORCE sur ce cote"
+              % cote_e)
+        prot[cote_e] = True
+    if any(prot.values()):
+        # ouvertures : tete d'escalier + zones de pose de palettes
+        ouvr = {}
+        for c in (1, 2, 3, 4):
+            ouvr[c] = []
+        bw_esc = snap50(max(P["BarriereLarg"],
+                            P["EscalierLarg"] + 200.0))
+        if type_e == 1:
+            ouvr[cote_e].append((u_esc - bw_esc / 2.0,
+                                 u_esc + bw_esc / 2.0))
+            if int(P["BarriereEcluse"]) != 1:
+                print("Barriere : tete d'escalier NON protegee"
+                      " (BarriereEcluse=0)")
+        if int(P["BarriereEcluse"]) == 1:
+            for i in (1, 2, 3):
+                cz = int(P["BarriereCote%d" % i])
+                pz = P["BarrierePos%d" % i]
+                if cz in (1, 2, 3, 4) and pz > 0.0 and prot[cz]:
+                    ouvr[cz].append(
+                        (pz - P["BarriereLarg"] / 2.0,
+                         pz + P["BarriereLarg"] / 2.0))
+        posts_faits = []
+        n_posts = 0
+        n_tubes = 0
+        n_pl = 0
+        adj = {1: (3, 4), 2: (3, 4), 3: (1, 2), 4: (1, 2)}
+        z_post_top = zf + P["GCHautLisse"] + 30.0
+        for c in (1, 2, 3, 4):
+            if not prot[c]:
+                continue
+            ulen = W if c in (1, 2) else L
+            u3c, t3c = axes_cote(c)
+            t3m = App.Vector(-t3c.x, -t3c.y, -t3c.z)
+            # v35-1 : poteaux d'angle EN RETRAIT de 400 mm du coin
+            # si le cote adjacent est protege (les tubes et la
+            # plinthe prolongent jusqu'au coin et s'y rejoignent),
+            # sinon extremite a 50 du coin
+            fixes = []
+            fixes.append(400.0 if prot[adj[c][0]] else 50.0)
+            fixes.append(ulen - 400.0 if prot[adj[c][1]]
+                         else ulen - 50.0)
+            for (oa, ob) in ouvr[c]:
+                fixes.append(oa - 20.0)
+                fixes.append(ob + 20.0)
+            fixes = sorted(set(fixes))
+            centres = []
+            for j in range(len(fixes) - 1):
+                a, b = fixes[j], fixes[j + 1]
+                centres.append(a)
+                if b - a <= 1.0:
+                    continue
+                dans_ouv = False
+                for (oa, ob) in ouvr[c]:
+                    if oa < b and ob > a:
+                        dans_ouv = True
+                if dans_ouv:
+                    continue
+                n_int = max(int(math.ceil((b - a)
+                                          / P["GCEntraxeMax"])), 1)
+                step = arrondi_sup((b - a) / n_int, M_FAB)
+                for k in range(1, n_int):
+                    centres.append(a + k * step)
+            centres.append(fixes[-1])
+            # poteaux 40x40 en applique + 2 vis M12 x120 + plinthe
+            for u_c in centres:
+                ppc = pt_cote(c, u_c, 20.0, 0.0)
+                x, y = ppc.x, ppc.y
+                cle = (int(round(x / 50.0)), int(round(y / 50.0)))
+                if cle in posts_faits:
+                    continue
+                posts_faits.append(cle)
+                box_cote(c, u_c - 20.0, 0.0, u_c + 20.0, 40.0,
+                         z_struct, z_post_top, "Poteau GC",
+                         (0.5, 0.5, 0.55))
+                enregistrer_nom("Poteau GC 40x40 l=%d"
+                                % int(z_post_top - z_struct))
+                for zv in (z_haut - 15.0, z_haut - 285.0):
+                    faire_vis(doc, pt_cote(c, u_c, 0.0, zv), t3m,
+                              120.0)
+                    enregistrer_nom("Vis M12 x120")
+                faire_vis(doc, pt_cote(c, u_c, 46.0, zf + 50.0),
+                          t3m, 16.0, diam=4.8,
+                          nom="Vis autoforeuse")
+                enregistrer_nom("Vis autoforeuse 4,8x16")
+                n_posts += 1
+                CTX["gc_posts"].append((x, y))
+                if c == 3:
+                    CTX["gc_face"].append(
+                        ("R", u_c, z_struct, z_post_top))
+                if c == 2:
+                    CTX["gc_droite"].append(
+                        ("R", u_c, z_struct, z_post_top))
+            # tubes D30 : 2 lignes (lisse + sous-lisse), coupes aux
+            # ouvertures, longueur max 6000 (decoupe aux poteaux)
+            coupes = sorted((oa - 20.0, ob + 20.0)
+                            for (oa, ob) in ouvr[c])
+            runs = []
+            cur = 0.0
+            for (oa, ob) in coupes:
+                if oa > cur + 1.0:
+                    runs.append((cur, oa))
+                cur = max(cur, ob)
+            if cur < ulen - 1.0:
+                runs.append((cur, ulen))
+            for (ra, rb) in runs:
+                cur = ra
+                while cur < rb - 1.0:
+                    fin = rb
+                    if fin - cur > 5840.0:
+                        cand = [p for p in centres
+                                if cur + 200.0 < p <= cur + 5840.0]
+                        fin = max(cand) if cand else cur + 5840.0
+                    for zl in (zf + P["GCHautLisse"],
+                               zf + P["GCSousLisse"]):
+                        # v35-1 : au niveau d'un angle protege, le
+                        # tube s'arrete AU COIN (rejoint par le coude
+                        # plastique le tube du cote adjacent)
+                        u_a = 0.0 if (cur <= 1.0
+                                      and prot[adj[c][0]]) \
+                            else cur - 80.0
+                        u_b = (ulen if (fin >= ulen - 1.0
+                                        and prot[adj[c][1]])
+                               else fin + 80.0)
+                        p1 = pt_cote(c, u_a, 56.0, zl)
+                        p2 = pt_cote(c, u_b, 56.0, zl)
+                        ln = math.hypot(p2.x - p1.x, p2.y - p1.y)
+                        cyl = Part.makeCylinder(
+                            15.0, ln, p1,
+                            App.Vector((p2.x - p1.x) / ln,
+                                       (p2.y - p1.y) / ln, 0.0))
+                        enregistrer(doc, "Lisse GC", cyl,
+                                    (0.6, 0.6, 0.65))
+                        enregistrer_nom("Tube lisse D30 l=%d"
+                                        % int(u_b - u_a))
+                        n_tubes += 1
+                        CTX["gc_tubes"].append(
+                            (p1.x, p1.y, p2.x, p2.y))
+                        if c == 3:
+                            CTX["gc_face"].append(
+                                ("L", cur - 80.0, fin + 80.0, zl))
+                        if c == 2:
+                            CTX["gc_droite"].append(
+                                ("L", cur - 80.0, fin + 80.0, zl))
+                    # embouts D32x100 sur les poteaux non d'angle
+                    for p in centres:
+                        if p < cur - 90.0 or p > fin + 90.0:
+                            continue
+                        if p <= 0.0 or p >= ulen:
+                            continue
+                        for zl in (zf + P["GCHautLisse"],
+                                   zf + P["GCSousLisse"]):
+                            emb = Part.makeCylinder(
+                                16.0, 100.0,
+                                pt_cote(c, p - 50.0, 56.0, zl),
+                                u3c)
+                            enregistrer(doc, "Embout tube", emb,
+                                        (0.55, 0.55, 0.6))
+                            enregistrer_nom("Embout tube D32x100")
+                    cur = fin
+            # v35-1 : plinthe PLAQUEE sur la face interieure du
+            # poteau 40x40, segments joignant LES AXES des poteaux
+            # consecutifs, prolongee jusqu'au coin si le cote
+            # adjacent est protege (les toles des 2 cotes se
+            # rejoignent pour faire l'angle), interrompue devant
+            # les ouvertures
+            centres_u = sorted(set(centres))
+            b_pl = [0.0 if prot[adj[c][0]] else centres_u[0]]
+            b_pl += [pct for pct in centres_u
+                     if b_pl[0] < pct < ulen and pct != b_pl[0]]
+            b_pl.append(ulen if prot[adj[c][1]]
+                        else centres_u[-1])
+            b_pl = sorted(set(b_pl))
+            for j in range(len(b_pl) - 1):
+                pa, pb = b_pl[j], b_pl[j + 1]
+                if pb - pa < 50.0:
+                    continue
+                saut = False
+                for (oa, ob) in ouvr[c]:
+                    if oa < pb and ob > pa:
+                        saut = True
+                if saut:
+                    continue
+                box_cote(c, pa, -3.0, pb, 0.0, z_haut,
+                         zf + P["GCPlintheHaut"], "Plinthe",
+                         (0.65, 0.65, 0.7))
+                enregistrer_nom(
+                    "Plinthe tole pliee l=%d (pli 10x10x10)"
+                    % int(pb - pa))
+                n_pl += 1
+        # coudes plastique articule aux angles proteges (2 par angle,
+        # comptes globalement une seule fois par angle)
+        for (ca, cb) in ((1, 3), (3, 2), (2, 4), (4, 1)):
+            if prot[ca] and prot[cb]:
+                enregistrer_nom("Coude plastique articule D30", 2)
+        # sas a cadre jaune (barriere ecluse), modele OUVERT a 80 deg
+        if int(P["BarriereEcluse"]) == 1:
+            jaune = (0.95, 0.75, 0.05)
+            CTX["bar_coul"] = jaune
+            n_sas = 0
+            for c in (1, 2, 3, 4):
+                if not prot[c]:
+                    continue
+                u3c, t3c = axes_cote(c)
+                for (oa, ob) in ouvr[c]:
+                    bw = ob - oa
+                    u_h = oa + 30.0
+                    th = math.radians(80.0)
+                    cth = math.cos(th)
+                    sth = math.sin(th)
+
+                    def rot(u, t, u_h=u_h, cth=cth, sth=sth):
+                        du = u - u_h
+                        dl = t + 56.0
+                        return (u_h + du * cth + dl * sth,
+                                -56.0 + dl * cth - du * sth)
+
+                    u_v1 = oa + 30.0
+                    u_v2 = ob - 30.0
+                    z_b1 = zf + 150.0
+                    z_b2 = zf + P["BarriereHaut"] - 15.0
+                    for u_v in (u_v1, u_v2):
+                        uu, tt = rot(u_v, -56.0)
+                        cyl = Part.makeCylinder(
+                            15.0, z_b2 - z_b1,
+                            pt_cote(c, uu, tt, z_b1),
+                            App.Vector(0, 0, 1))
+                        enregistrer(doc, "Barreau sas", cyl, jaune)
+                    for zl in (z_b1, z_b2):
+                        uu1, tt1 = rot(u_v1, -56.0)
+                        uu2, tt2 = rot(u_v2, -56.0)
+                        p1 = pt_cote(c, uu1, tt1, zl)
+                        p2 = pt_cote(c, uu2, tt2, zl)
+                        ln = math.hypot(p2.x - p1.x, p2.y - p1.y)
+                        cyl = Part.makeCylinder(
+                            15.0, ln, p1,
+                            App.Vector((p2.x - p1.x) / ln,
+                                       (p2.y - p1.y) / ln, 0.0))
+                        enregistrer(doc, "Tube sas", cyl, jaune)
+                        CTX["bar_top"].append(
+                            ("L", p1.x, p1.y, p2.x, p2.y))
+                    z_p1 = zf + 165.0
+                    z_p2 = zf + P["BarriereHaut"] - 30.0
+                    n3 = App.Vector(
+                        sth * u3c.x + cth * t3c.x,
+                        sth * u3c.y + cth * t3c.y, 0.0)
+                    coins = []
+                    for (u_v, z_v) in ((u_v1, z_p1), (u_v2, z_p1),
+                                       (u_v2, z_p2), (u_v1, z_p2)):
+                        uu, tt = rot(u_v, -56.0)
+                        coins.append(pt_cote(c, uu, tt, z_v))
+                    poly = Part.makePolygon(coins + [coins[0]])
+                    pan = Part.Face(poly).extrude(n3 * 3.0)
+                    enregistrer(doc, "Panneau sas", pan, jaune)
+                    CTX["bar_top"].append(
+                        ("P", [(p.x, p.y) for p in coins]))
+                    enregistrer_nom(
+                        "Sas a cadre jaune %d x %d (auto-fermant)"
+                        % (int(bw), int(P["BarriereHaut"])))
+                    enregistrer_nom("Ressort de rappel sas")
+                    n_sas += 1
+            print("Barrieres : %d sas a cadre jaune (auto-fermant,"
+                  " modele ouvert a 80 deg)" % n_sas)
+        print("Garde-corps : %d poteaux 40x40, %d tubes D30,"
+              " %d plinthes" % (n_posts, n_tubes, n_pl))
+    CTX["params"] = dict(P)
+
+
+# ---------------------------------------------------------------------
+# EXPORT DXF R12 ASCII : 4 vues (dessus, face, droite, iso filaire)
+# ---------------------------------------------------------------------
+
+def exporter_dxf(chemin):
+    niv = CTX["niveaux"]
+    Lg = niv["L"]
+    Wg = niv["W"]
+    z_h = niv["z_haut"]
+    z_f = niv["zf"]
+    z_st = niv["z_struct"]
+    z_b1 = niv["z_bac1"]
+    z_pq = niv["z_plq"]
+    sb = P["SoliveLarg"]
+    couches = [("CONTINU", 7), ("POTEAU", 5), ("SOLIVE", 1),
+               ("EQUERRE", 30), ("PERCAGE", 4), ("BAC", 8),
+               ("DALLE", 32), ("GCORPS", 2), ("BARRIERE", 3),
+               ("ESCALIER", 30), ("COTE", 6), ("TEXTE", 7)]
+    ent = []
+
+    def ligne(c, x1, y1, x2, y2):
+        ent.append("0\nLINE\n8\n%s\n10\n%.2f\n20\n%.2f\n30\n0.0\n"
+                   "11\n%.2f\n21\n%.2f\n31\n0.0"
+                   % (c, x1, y1, x2, y2))
+
+    def texte(c, x, y, h, s):
+        ent.append("0\nTEXT\n8\n%s\n10\n%.2f\n20\n%.2f\n30\n0.0\n"
+                   "40\n%.2f\n1\n%s" % (c, x, y, h, s))
+
+    def rect(c, x0, y0, x1, y1):
+        ligne(c, x0, y0, x1, y0)
+        ligne(c, x1, y0, x1, y1)
+        ligne(c, x1, y1, x0, y1)
+        ligne(c, x0, y1, x0, y0)
+
+    def croix(c, x, y, r):
+        ligne(c, x - r, y, x + r, y)
+        ligne(c, x, y - r, x, y + r)
+
+    # ---------- vue DESSUS : offset (0, 0) ----------
+    rect("CONTINU", 0.0, 0.0, Lg, Wg)
+    for (cx, cy) in CTX["poteaux"]:
+        rect("POTEAU", cx - 40.0, cy - 40.0, cx + 40.0, cy + 40.0)
+    for (xa, ya, xb, yb) in CTX["porteuses"] + CTX["renforts"]:
+        rect("SOLIVE", xa, ya, xb, yb)
+    for (xa, ya, xb, yb) in CTX["solives"]:
+        rect("SOLIVE", xa, ya, xb, yb)
+    for (xa, ya, xb, yb) in CTX["equerres"]:
+        rect("EQUERRE", xa, ya, xb, yb)
+    for (x, y) in CTX["perc_sol"] + CTX["perc_port"]:
+        croix("PERCAGE", x, y, 25.0)
+    for (x0, y0, x1, y1, _n) in CTX["bac"]:
+        rect("BAC", x0, y0, x1, y1)
+    for (x0, y0, x1, y1) in CTX["dalles"]:
+        rect("DALLE", x0, y0, x1, y1)
+    for (x, y) in CTX["gc_posts"]:
+        rect("GCORPS", x - 20.0, y - 20.0, x + 20.0, y + 20.0)
+    for (x1, y1, x2, y2) in CTX["gc_tubes"]:
+        ligne("GCORPS", x1, y1, x2, y2)
+    for item in CTX["esc_top"]:
+        if item[0] == "R":
+            rect("ESCALIER", item[1], item[2], item[3], item[4])
+        else:
+            ligne("ESCALIER", item[1], item[2], item[3], item[4])
+    for item in CTX["bar_top"]:
+        if item[0] == "L":
+            ligne("BARRIERE", item[1], item[2], item[3], item[4])
+        else:
+            pts = item[1]
+            for j in range(len(pts)):
+                a = pts[j]
+                b = pts[(j + 1) % len(pts)]
+                ligne("BARRIERE", a[0], a[1], b[0], b[1])
+    ligne("COTE", 0.0, -600.0, Lg, -600.0)
+    ligne("COTE", 0.0, -650.0, 0.0, -550.0)
+    ligne("COTE", Lg, -650.0, Lg, -550.0)
+    texte("TEXTE", Lg / 2.0 - 300.0, -560.0, 120.0,
+          "%d" % int(Lg))
+    ligne("COTE", -600.0, 0.0, -600.0, Wg)
+    ligne("COTE", -650.0, 0.0, -550.0, 0.0)
+    ligne("COTE", -650.0, Wg, -550.0, Wg)
+    texte("TEXTE", -560.0, Wg / 2.0, 120.0, "%d" % int(Wg))
+    texte("TEXTE", 0.0, Wg + 400.0, 150.0, "DESSUS 1:50")
+
+    # ---------- vue FACE : x garde, z projete sous la vue dessus ----
+    oy_f = -(Wg + 4000.0)
+    ligne("CONTINU", -200.0, oy_f, Lg + 200.0, oy_f)
+    for (cx, _cy) in CTX["poteaux"]:
+        rect("POTEAU", cx - 40.0, oy_f - z_h, cx + 40.0, oy_f - 8.0)
+    for (xa, _ya, xb, _yb) in CTX["porteuses"] + CTX["renforts"]:
+        rect("SOLIVE", xa, oy_f - z_h, xb, oy_f - z_st)
+    for (xa, _ya, xb, _yb) in CTX["solives"]:
+        rect("SOLIVE", xa, oy_f - z_h, xb, oy_f - z_st)
+    for (xa, _ya, xb, _yb) in CTX["equerres"]:
+        rect("EQUERRE", xa, oy_f - (z_h - 3.0), xb,
+             oy_f - (z_h - 283.0))
+    for (x0, _y0, x1, _y1, _n) in CTX["bac"]:
+        rect("BAC", x0, oy_f - z_b1, x1, oy_f - z_pq)
+    for (x0, _y0, x1, _y1) in CTX["dalles"]:
+        rect("DALLE", x0, oy_f - z_f, x1, oy_f - z_b1)
+    for item in CTX["gc_face"]:
+        if item[0] == "R":
+            rect("GCORPS", item[1] - 20.0, oy_f - item[3],
+                 item[1] + 20.0, oy_f - item[2])
+        else:
+            ligne("GCORPS", item[1], oy_f - item[3], item[2],
+                  oy_f - item[3])
+    for (_k, x1, z1, x2, z2) in CTX["esc_face"]:
+        ligne("ESCALIER", x1, oy_f - z1, x2, oy_f - z2)
+    ligne("COTE", -400.0, oy_f, -400.0, oy_f - z_h)
+    texte("TEXTE", -380.0, oy_f - z_h / 2.0, 120.0,
+          "%d" % int(z_h))
+    texte("TEXTE", 0.0, oy_f - z_f - 300.0, 120.0,
+          "plancher fini %d" % int(z_f))
+    texte("TEXTE", 0.0, oy_f + 400.0, 150.0, "FACE 1:50")
+
+    # ---------- vue DROITE : y projete, a droite de la vue dessus ---
+    ox_d = Lg + 4000.0
+    ligne("CONTINU", ox_d - 200.0, oy_f, ox_d + Wg + 200.0, oy_f)
+    for (_cx, cy) in CTX["poteaux"]:
+        rect("POTEAU", ox_d + cy - 40.0, oy_f - z_h,
+             ox_d + cy + 40.0, oy_f - 8.0)
+    for (_xa, ya, _xb, yb) in CTX["porteuses"] + CTX["renforts"]:
+        rect("SOLIVE", ox_d + ya, oy_f - z_h, ox_d + yb,
+             oy_f - z_st)
+    for (_xa, ya, _xb, yb) in CTX["solives"]:
+        rect("SOLIVE", ox_d + ya, oy_f - z_h, ox_d + yb,
+             oy_f - z_st)
+    for (_xa, ya, _xb, yb, _n) in CTX["bac"]:
+        rect("BAC", ox_d + ya, oy_f - z_b1, ox_d + yb, oy_f - z_pq)
+    for item in CTX["gc_droite"]:
+        if item[0] == "R":
+            rect("GCORPS", ox_d + item[1] - 20.0, oy_f - item[3],
+                 ox_d + item[1] + 20.0, oy_f - item[2])
+        else:
+            ligne("GCORPS", ox_d + item[1], oy_f - item[3],
+                  ox_d + item[2], oy_f - item[3])
+    for (_k, y1, z1, y2, z2) in CTX["esc_droite"]:
+        ligne("ESCALIER", ox_d + y1, oy_f - z1, ox_d + y2,
+              oy_f - z2)
+    ligne("COTE", ox_d - 400.0, oy_f, ox_d - 400.0, oy_f - z_h)
+    texte("TEXTE", ox_d - 380.0, oy_f - z_h / 2.0, 120.0,
+          "%d" % int(z_h))
+    ligne("COTE", ox_d, oy_f - z_h - 600.0, ox_d + Wg,
+          oy_f - z_h - 600.0)
+    texte("TEXTE", ox_d + Wg / 2.0 - 300.0, oy_f - z_h - 560.0,
+          120.0, "%d" % int(Wg))
+    texte("TEXTE", ox_d, oy_f + 400.0, 150.0, "DROITE 1:50")
+
+    # ---------- vue ISO simplifiee filaire ----------
+    ox_i = Lg + 4000.0
+    oy_i = Wg + 4000.0
+
+    def iso(x, y, z):
+        return (ox_i + 0.866 * (x - y),
+                oy_i + 0.2887 * (x + y) + z)
+
+    coins_b = [(0.0, 0.0), (Lg, 0.0), (Lg, Wg), (0.0, Wg)]
+    for zz in (0.0, z_h):
+        for j in range(4):
+            a = iso(coins_b[j][0], coins_b[j][1], zz)
+            b = iso(coins_b[(j + 1) % 4][0], coins_b[(j + 1) % 4][1],
+                    zz)
+            ligne("CONTINU", a[0], a[1], b[0], b[1])
+    for (cx, cy) in coins_b:
+        a = iso(cx, cy, 0.0)
+        b = iso(cx, cy, z_h)
+        ligne("CONTINU", a[0], a[1], b[0], b[1])
+    texte("TEXTE", ox_i, oy_i + z_h + 500.0, 150.0,
+          "ISO (filaire) 1:50")
+
+    out = ["0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1",
+           "AC1009", "0", "ENDSEC", "0", "SECTION", "2", "TABLES",
+           "0", "TABLE", "2", "LAYER", "70", str(len(couches))]
+    for (nom_c, coul) in couches:
+        out += ["0", "LAYER", "2", nom_c, "70", "0", "62", str(coul),
+                "6", "CONTINUUS"]
+    out += ["0", "ENDTAB", "0", "ENDSEC", "0", "SECTION", "2",
+            "ENTITIES"]
+    out += ent
+    out += ["0", "ENDSEC", "0", "EOF"]
+    try:
+        f = open(chemin, "w")
+    except Exception:
+        base, ext = os.path.splitext(chemin)
+        ancien = os.path.basename(chemin)
+        chemin = base + "_nouveau" + ext
+        f = open(chemin, "w")
+        print("ATTENTION : %s bloque (ouvert dans AutoCAD ou un"
+              " lecteur DXF ?) -> ecriture dans %s"
+              % (ancien, os.path.basename(chemin)))
+    f.write("\n".join(out) + "\n")
+    f.close()
+    print("DXF : %d entites, 4 vues -> %s" % (len(ent), chemin))
+
+
+# ---------------------------------------------------------------------
+# Nomenclature : console + CSV + tableur
+# ---------------------------------------------------------------------
+
+def ecrire_nomenclature(chemin_csv):
+    lignes = ["Article;Quantite"]
+    for lib in sorted(NOM):
+        lignes.append("%s;%d" % (lib, NOM[lib]))
+    try:
+        f = open(chemin_csv, "w")
+    except Exception:
+        base, ext = os.path.splitext(chemin_csv)
+        ancien = os.path.basename(chemin_csv)
+        chemin_csv = base + "_nouveau" + ext
+        f = open(chemin_csv, "w")
+        print("ATTENTION : %s bloque (ouvert dans Excel ?) ->"
+              " ecriture dans %s"
+              % (ancien, os.path.basename(chemin_csv)))
+    f.write("\n".join(lignes) + "\n")
+    f.close()
+    print("Nomenclature : %d articles -> %s"
+          % (len(NOM), chemin_csv))
+    for lib in sorted(NOM):
+        print("  %4d x %s" % (NOM[lib], lib))
+    if "masse_bac" in CTX:
+        print("  Masse bac acier (developpe) : %.1f kg"
+              % CTX["masse_bac"])
+
+
+def projeter_vues(doc):
+    # vues TechDraw par HLR : optionnel, repli silencieux
+    try:
+        import TechDraw  # noqa: F401
+        page = doc.addObject("TechDraw::DrawPage", "Page")
+        for (nom, dx, dy) in (("VueDessus", 0.0, 0.0),
+                              ("VueFace", 0.0, -1.0),
+                              ("VueDroite", 1.0, 0.0)):
+            vue = doc.addObject("TechDraw::DrawViewPart", nom)
+            vue.Page = page
+            vue.Direction = App.Vector(dx, dy, 1.0 if dy == 0.0
+                                       and dx == 0.0 else 0.0)
+            vue.ScaleType = "Custom"
+            vue.Scale = 0.05
+        doc.recompute()
+        print("Vues TechDraw : page creee (HLR)")
+    except Exception:
+        pass
+
+
+def exporter_vues_3d(doc, chemin):
+    try:
+        import importDXF
+        objs = [o for o in doc.Objects
+                if getattr(o, "Shape", None) is not None]
+        importDXF.export(objs, chemin)
+        print("Vues 3D DXF : %d objets -> %s" % (len(objs), chemin))
+    except Exception:
+        print("Vues 3D DXF : module importDXF indisponible, export"
+              " ignore (le DXF 4 vues reste genere)")
+
+
+# ---------------------------------------------------------------------
+# EXECUTION
+# ---------------------------------------------------------------------
+
+def executer(chemin_params=None):
+    if chemin_params is None:
+        chemin_params = FICHIER_PARAMS
+        chemin_nom = FICHIER_NOMENCLATURE
+        chemin_dxf = FICHIER_DXF
+        chemin_3d = FICHIER_DXF_3D
+    else:
+        dossier = os.path.dirname(os.path.abspath(chemin_params))
+        chemin_nom = os.path.join(dossier,
+                                  "plateforme_nomenclature.csv")
+        chemin_dxf = os.path.join(dossier, "plateforme.dxf")
+        chemin_3d = os.path.join(dossier, "plateforme_vues_3d.dxf")
+    # remise a zero (executions multiples)
+    P.clear()
+    P.update(P_DEF)
+    NOM.clear()
+    for cle in CTX:
+        if isinstance(CTX[cle], list):
+            del CTX[cle][:]
+    CTX["params"] = {}
+    CTX.pop("masse_bac", None)
+    lire_params(chemin_params)
+    doc = App.newDocument("Plateforme")
+    construire(doc)
+    try:
+        feuille = doc.addObject("Spreadsheet::Sheet", "Nomenclature")
+        feuille.set("A1", "Article")
+        feuille.set("B1", "Quantite")
+        r = 2
+        for lib in sorted(NOM):
+            feuille.set("A%d" % r, lib)
+            feuille.set("B%d" % r, str(NOM[lib]))
+            r += 1
+        doc.recompute()
+    except Exception:
+        pass
+    ecrire_nomenclature(chemin_nom)
+    exporter_dxf(chemin_dxf)
+    projeter_vues(doc)
+    exporter_vues_3d(doc, chemin_3d)
+    print("Macro v35 terminee.")
+    return doc
+
+
+if os.path.exists(FICHIER_PARAMS):
+    executer()
