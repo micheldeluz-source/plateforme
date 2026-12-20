@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 # =====================================================================
 # Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v35-5
-#   - v35-5 : PALIER : solive UNIQUE CENTREE sous le palier si la
-#     moitie du palier est plus petite que le pas des solives
-#     (ex palier 1000, pas 800 -> 1 solive au centre) ; solives
+#   - v35-5 : PALIER : si la moitie du palier est plus petite que
+#     le pas des solives (ex palier 1000, pas 800), TROIS solives :
+#     les 2 rives + CELLE DU MILIEU CENTREE ; solives
 #     et porteur du palier identiques a la plateforme (TROUS D50
 #     pas 100 decoupes dans les toiles) ; PLATINE HAUTE 600x300
 #     ep8 en applique sur la toile du porteur + 4 vis M12 x30 en
@@ -1232,11 +1232,14 @@ def construire(doc):
             u0d += dc
         # solives du palier (perpendiculaires) + 2 equerres chacune
         # v35-5 : si la moitie du palier est plus petite que le pas
-        # des solives (ex palier 1000, pas 800), UNE SEULE solive
-        # CENTREE sous le palier (plus de solives quasi superposees)
+        # des solives (ex palier 1000, pas 800), TROIS solives : les
+        # 2 rives + CELLE DU MILIEU CENTREE (entreaxe regulier,
+        # jamais plus de PasSolives) ; sinon grille classique
         us_sol = []
         if (u1p - u0p) / 2.0 < P["PasSolives"]:
+            us_sol.append(u0p)
             us_sol.append((u0p + u1p - sb) / 2.0)
+            us_sol.append(u1p - sb)
         else:
             u_sol = u0p
             while u_sol + sb <= u1p + 1e-9:
