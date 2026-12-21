@@ -1,6 +1,13 @@
 # -*- coding: utf-8 -*-
 # =====================================================================
-# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v35-5
+# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v35-6
+#   - v35-6 : PALIER : poteaux positions selon la MEME REGLE que la
+#     plateforme (en retrait de d0 = demi-platine haute des bouts
+#     du porteur : la platine haute 600 ne depasse plus ; platine
+#     sol affleurant le bord exterieur) ; LIMONS en profil C 60x300
+#     OUVERT VERS L'EXTERIEUR (web cote marches) avec PAN COUPE en
+#     bas (coupe par le plan du sol, pied a plat) et PAN COUPE en
+#     haut (coupe par le plan vertical de la face du porteur)
 #   - v35-5 : PALIER : si la moitie du palier est plus petite que
 #     le pas des solives (ex palier 1000, pas 800), TROIS solives :
 #     les 2 rives + CELLE DU MILIEU CENTREE ; solives
@@ -1125,8 +1132,17 @@ def construire(doc):
 
         percer_pal(obj_por, r_por, CTX["perc_port"])
         # 2 poteaux aux coins exterieurs + platines sol
-        for uu in (u0p + 100.0, u1p - 100.0):
-            cc = pt_cote(cote_e, uu, pal_la - 40.0, 0.0)
+        # v35-6 : meme regle que la plateforme : poteaux en retrait
+        # de d0 (demi-platine haute arrondie au module) des bouts du
+        # porteur -> la platine haute 600 ne depasse plus du
+        # porteur ; platine sol affleurant le bord exterieur
+        d0p = arrondi_sup(phl / 2.0, M_FAB)
+        if u1p - d0p < u0p + d0p:
+            uus_pot = [(u0p + u1p) / 2.0]
+        else:
+            uus_pot = [u0p + d0p, u1p - d0p]
+        for uu in uus_pot:
+            cc = pt_cote(cote_e, uu, pal_la - 100.0, 0.0)
             tube = Part.makeBox(pw, pw, z0p - 8.0,
                                 App.Vector(cc.x - pw / 2.0,
                                            cc.y - pw / 2.0, 8.0))
@@ -1356,31 +1372,61 @@ def construire(doc):
             zz = z1 + s * vz - dp * vt
             return pt_cote(cote_e, u, tt, zz)
 
+        # v35-6 : limon C 60x300 OUVERT VERS L'EXTERIEUR (web cote
+        # marches, campagnes 60 vers l'exterieur) ; le prisme est
+        # prolonge aux 2 bouts puis PAN COUPE : en bas par le plan
+        # horizontal du sol (pied a plat sur le sol), en haut par le
+        # plan vertical de la face interieure du porteur du palier
+        s0l = -600.0
+        s1l = nlen + 3000.0
+
         def plaque_limon(u0l, larg, d1, d2):
-            a = pt_limon(u0l, 0.0, d1)
-            b = pt_limon(u0l, nlen, d1)
-            c = pt_limon(u0l, nlen, d2)
-            d = pt_limon(u0l, 0.0, d2)
+            a = pt_limon(u0l, s0l, d1)
+            b = pt_limon(u0l, s1l, d1)
+            c = pt_limon(u0l, s1l, d2)
+            d = pt_limon(u0l, s0l, d2)
             poly = Part.makePolygon([a, b, c, d, a])
             return Part.Face(poly).extrude(u3e * larg)
 
-        for uc in (u_l1, u_l2):
-            formes = [plaque_limon(uc, 3.0, 0.0, -300.0),
-                      plaque_limon(uc, 60.0, 0.0, -3.0),
-                      plaque_limon(uc, 60.0, -300.0, -297.0)]
-            enregistrer(doc, "Limon", Part.makeCompound(formes),
-                        (0.75, 0.45, 0.15))
+        def couteau_sol(uc):
+            x0, y0, x1, y1 = rect_cote(cote_e, uc - 200.0,
+                                       t1 - 100.0, uc + sb + 200.0,
+                                       t2 + 3500.0)
+            return Part.makeBox(x1 - x0, y1 - y0, 1000.0,
+                                App.Vector(x0, y0, -1000.0))
+
+        def couteau_porteur(uc):
+            x0, y0, x1, y1 = rect_cote(cote_e, uc - 200.0,
+                                       t_por - 2000.0,
+                                       uc + sb + 200.0, t_por)
+            return Part.makeBox(x1 - x0, y1 - y0, z_haut + 4000.0,
+                                App.Vector(x0, y0, -1000.0))
+
+        # longueur du limon apres pans coupes (le long de la pente)
+        s_top = (t_por - t1) / vt
+        s_bot = -z1 / vz
+        for i_l, uc in enumerate((u_l1, u_l2)):
+            # C ouvert vers l'exterieur : web du cote marches
+            u_web = uc + (sb - 3.0 if i_l == 0 else 0.0)
+            formes = [plaque_limon(u_web, 3.0, 0.0, -300.0),
+                      plaque_limon(uc, sb, 0.0, -3.0),
+                      plaque_limon(uc, sb, -300.0, -297.0)]
+            limon = Part.makeCompound(formes)
+            limon = limon.cut(couteau_sol(uc))
+            limon = limon.cut(couteau_porteur(uc))
+            enregistrer(doc, "Limon", limon, (0.75, 0.45, 0.15))
             enregistrer_nom("Limon C 60x300 l=%d (incline)"
-                            % int(nlen))
-            a = pt_limon(uc + sb / 2.0, 0.0, 0.0)
-            b = pt_limon(uc + sb / 2.0, nlen, 0.0)
+                            % int(s_bot - s_top))
+            a = pt_limon(uc + sb / 2.0, s_top, 0.0)
+            b = pt_limon(uc + sb / 2.0, s_bot, 0.0)
             CTX["esc_top"].append(("L", a.x, a.y, b.x, b.y))
         # garde-corps d'escalier : poteaux 40x40 sur limons,
         # lisses inclinees D30
+        t0g = max(t1, t_por)
         for uc in (u_l1 + sb / 2.0, u_l2 + sb / 2.0):
             k = 0
-            while t1 + k * 1500.0 < t2 - 300.0:
-                tc = t1 + k * 1500.0
+            while t0g + k * 1500.0 < t2 - 300.0:
+                tc = t0g + k * 1500.0
                 zn = z_nez(tc)
                 box_cote(cote_e, uc - 20.0, tc - 20.0,
                          uc + 20.0, tc + 20.0, zn - 150.0,
