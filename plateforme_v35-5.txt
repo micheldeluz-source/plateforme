@@ -1,6 +1,14 @@
 # -*- coding: utf-8 -*-
 # =====================================================================
-# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v35-11
+# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v36
+#   - v36 : CLE Palier (Palier;0 ou 1, DEFAUT 1) : Palier;0 =
+#     escalier SANS palier -> arrivee DIRECTE sur la plateforme
+#     (plus de porteur/poteaux/platines/solives/equerres/bac/
+#     dalles ni garde-corps du palier ; marches, limons et GC
+#     d'escalier inchanges, tete des limons a fleur du bord de
+#     la plateforme, nez de marche sur le bord, limons boulonnes
+#     directement dans la solive de rive) ; Palier;1 = palier
+#     autoportant (comportement v35-11)
 #   - v35-11 : PORTEURS : PLUS de petit morceau en extremite ->
 #     le porteur qui porte le dernier poteau de chaque extremite
 #     est UN SEUL morceau (du bord de la plateforme jusqu'a
@@ -392,6 +400,7 @@ P = {
     "EscalierMarcheHaut": 205.0,
     "PalierLg":       2000.0,
     "PalierLarg":     1200.0,
+    "Palier":            1.0,
 }
 
 P_DEF = dict(P)
@@ -1092,12 +1101,19 @@ def construire(doc):
     if cote_e < 1 or cote_e > 4:
         cote_e = 3
     type_e = int(P["EscalierType"])
+    # v36 : Palier;0 = arrivee directe sur la plateforme (sans
+    # palier autoportant), Palier;1 = palier autoportant (v35)
+    pal_oui = (int(P["Palier"]) != 0)
     ulen_e = W if cote_e in (1, 2) else L
     u_esc = P["EscalierPos"]
     if u_esc <= 0.0:
         u_esc = snap50(ulen_e / 2.0)
-    u_esc = min(max(u_esc, snap50(P["PalierLg"] / 2.0)),
-                ulen_e - snap50(P["PalierLg"] / 2.0))
+    # v36 : sans palier, l'escalier (et son ouverture de GC) doit
+    # tenir sur le cote, la marge suit la largeur de l'ouverture
+    marg_u = snap50(P["PalierLg"] / 2.0) if pal_oui else \
+        snap50(max(P["BarriereLarg"],
+                   P["EscalierLarg"] + 200.0) / 2.0)
+    u_esc = min(max(u_esc, marg_u), ulen_e - marg_u)
 
     def pt_cote(cote, u, t, z):
         if cote == 1:
@@ -1146,6 +1162,9 @@ def construire(doc):
         if blond < 590.0 or blond > 670.0:
             print("Escalier : blondel %.1f HORS plage 590-670"
                   " (modifier giron ou hauteur marche)" % blond)
+        if not pal_oui:
+            print("Escalier SANS palier (Palier;0) : arrivee"
+                  " directe sur la plateforme")
         u0p = snap50(u_esc - pal_lg / 2.0)
         u1p = u0p + pal_lg
         # v35-1 : palier LONGITUDINAL accroche a la plateforme :
@@ -1156,7 +1175,11 @@ def construire(doc):
         # palier de l'autre ; deck tole ep3 ; garde-corps sur les
         # 3 cotes exposes
         z0p = z_struct
-        t_por = pal_la - sb
+        # v36 : SANS palier (Palier;0) la tete des limons est
+        # coupee a fleur du bord de la plateforme (t_por = 0) et
+        # toutes les cotes de l'escalier partent du bord (pal_la0)
+        pal_la0 = pal_la if pal_oui else 0.0
+        t_por = pal_la - sb if pal_oui else 0.0
         # v35-8 : OUVERTURE DU C VERS L'EXTERIEUR : la toile (web)
         # du porteur du palier passe cote INTERIEUR ; pour les
         # cotes 2 et 4 la face exterieure est du cote +t (le
@@ -1172,263 +1195,265 @@ def construire(doc):
             return profil_c_x(doc, x0, y0, x1, y1, z0p, flip,
                               nom=nom)
 
-        # porteur du palier (le long du bord exterieur)
-        # v35-5 : trous D50 pas 100 dans la toile (comme les
-        # porteuses de la plateforme), decoupe booleenne
-        r_por = rect_cote(cote_e, u0p, t_por, u1p, pal_la)
-        obj_por = poutre_pal(u0p, t_por, u1p, pal_la, flip_pot,
-                             "Porteur palier")
-        enregistrer_nom("Porteur C 60x300 l=%d" % int(pal_lg))
-        CTX["esc_top"].append(("R",) + r_por)
+        # v36 : structure du palier seulement si Palier;1
+        if pal_oui:
+            # porteur du palier (le long du bord exterieur)
+            # v35-5 : trous D50 pas 100 dans la toile (comme les
+            # porteuses de la plateforme), decoupe booleenne
+            r_por = rect_cote(cote_e, u0p, t_por, u1p, pal_la)
+            obj_por = poutre_pal(u0p, t_por, u1p, pal_la, flip_pot,
+                                 "Porteur palier")
+            enregistrer_nom("Porteur C 60x300 l=%d" % int(pal_lg))
+            CTX["esc_top"].append(("R",) + r_por)
 
-        def percer_pal(objp, r, ctx_list):
-            # v35-5 : trous D50 pas 100 dans la toile d'une piece
-            # du palier (meme modele que les pieces de la
-            # plateforme) ; la toile est toujours du cote +X
-            # (piece le long de Y) ou +Y (piece le long de X)
-            x0r, y0r, x1r, y1r = r
-            trous = []
-            if (x1r - x0r) >= (y1r - y0r):
-                p0, p1 = x0r, x1r
-                dir_v = App.Vector(0, -1, 0)
+            def percer_pal(objp, r, ctx_list):
+                # v35-5 : trous D50 pas 100 dans la toile d'une piece
+                # du palier (meme modele que les pieces de la
+                # plateforme) ; la toile est toujours du cote +X
+                # (piece le long de Y) ou +Y (piece le long de X)
+                x0r, y0r, x1r, y1r = r
+                trous = []
+                if (x1r - x0r) >= (y1r - y0r):
+                    p0, p1 = x0r, x1r
+                    dir_v = App.Vector(0, -1, 0)
 
-                def base_t(ph):
-                    return App.Vector(ph, y1r + 5.0,
-                                      z_haut - sh / 2.0 - 25.0)
-            else:
-                p0, p1 = y0r, y1r
-                dir_v = App.Vector(-1, 0, 0)
-
-                def base_t(ph):
-                    return App.Vector(x1r + 5.0, ph,
-                                      z_haut - sh / 2.0 - 25.0)
-            ph = (math.floor(p0 / 100.0) + 1) * 100.0
-            while ph < p1 - 150.0:
-                cyl = Part.makeCylinder(25.0, sb + 10.0, base_t(ph),
-                                        dir_v)
-                trous.append(cyl)
-                cp = base_t(ph)
-                ctx_list.append((cp.x, cp.y))
-                ph += 100.0
-            if trous:
-                objp.Shape = objp.Shape.cut(
-                    Part.makeCompound(trous))
-
-        percer_pal(obj_por, r_por, CTX["perc_port"])
-        # 2 poteaux aux coins exterieurs + platines sol
-        # v35-6 + v35-8 : meme regle que la plateforme : poteaux
-        # en retrait de d0 (demi-platine haute arrondie au module)
-        # des bouts du porteur -> la platine haute ne depasse
-        # plus du porteur ; le TUBE est colle a la face interieure
-        # de la toile du porteur (la platine haute est en applique
-        # interieur), la platine sol reste sous le tube
-        d0p = arrondi_sup(phl / 2.0, M_FAB)
-        if u1p - d0p < u0p + d0p:
-            uus_pot = [(u0p + u1p) / 2.0]
-        else:
-            uus_pot = [u0p + d0p, u1p - d0p]
-        for uu in uus_pot:
-            cc = pt_cote(cote_e, uu, t_por - 48.0, 0.0)
-            tube = Part.makeBox(pw, pw, z0p - 8.0,
-                                App.Vector(cc.x - pw / 2.0,
-                                           cc.y - pw / 2.0, 8.0))
-            enregistrer(doc, "Poteau palier", tube,
-                        (0.5, 0.5, 0.55))
-            enregistrer_nom("Poteau palier 80x80 l=%d"
-                            % int(z0p - 8.0))
-            ps = Part.makeBox(psl, psl, pl,
-                              App.Vector(cc.x - psl / 2.0,
-                                         cc.y - psl / 2.0, 0.0))
-            enregistrer(doc, "Platine sol", ps, (0.4, 0.4, 0.45))
-            enregistrer_nom("Platine sol 200x200 ep8")
-            # v35-5 + v35-8 : platine haute en applique sur la
-            # face INTERIEURE de la toile du porteur du palier +
-            # 4 vis M12 x30 en carre ; construction generique dans
-            # le repere du cote (valable pour les 4 cotes et le
-            # flip du porteur)
-            _, t3pt = axes_cote(cote_e)
-            plh_r = rect_cote(cote_e, uu - phl / 2.0, t_por - 8.0,
-                              uu + phl / 2.0, t_por)
-            plh_p = Part.makeBox(
-                plh_r[2] - plh_r[0], plh_r[3] - plh_r[1], phh,
-                App.Vector(plh_r[0], plh_r[1], z_haut - phh))
-            enregistrer(doc, "Platine haute", plh_p,
-                        (0.4, 0.4, 0.45))
-            enregistrer_nom("Platine haute %dx%d ep8"
-                            % (int(phl), int(phh)))
-            for uv in (uu - 75.0, uu + 75.0):
-                for zv in (z_haut - phh + 75.0, z_haut - 75.0):
-                    faire_vis(doc,
-                              pt_cote(cote_e, uv, t_por - 8.0, zv),
-                              t3pt, 30.0)
-                    enregistrer_nom("Vis M12 x30")
-        # v35-5 : plancher du palier = BAC ACIER NERVURE + DALLES
-        # agglo (meme principe que la plateforme, la tole ep3 est
-        # supprimee) ; nervures posees sur les solives du palier
-        r_pl = rect_cote(cote_e, u0p, 0.0, u1p, pal_la)
-        x0pl, y0pl, x1pl, y1pl = r_pl
-        n_nerv = max(int(round(pal_la / pas_reel)), 1)
-        dep_n = (pal_la - (n_nerv - 1) * pas_reel) / 2.0
-        u3pl, t3pl = axes_cote(cote_e)
-        formes_bp = [Part.makeBox(x1pl - x0pl, y1pl - y0pl, bep,
-                                  App.Vector(x0pl, y0pl, z_plq))]
-        for k in range(n_nerv):
-            tc = dep_n + k * pas_reel
-            tg0 = min(max(tc - bni / 2.0, 0.0), pal_la)
-            tg1 = min(max(tc + bni / 2.0, 0.0), pal_la)
-            ts0 = min(max(tc - bns / 2.0, 0.0), pal_la)
-            ts1 = min(max(tc + bns / 2.0, 0.0), pal_la)
-            if tg1 - tg0 < 1.0:
-                continue
-            pts_n = [pt_cote(cote_e, u0p, tg0, z_haut),
-                     pt_cote(cote_e, u0p, ts0, z_plq),
-                     pt_cote(cote_e, u0p, ts1, z_plq),
-                     pt_cote(cote_e, u0p, tg1, z_haut),
-                     pt_cote(cote_e, u0p, tg0, z_haut)]
-            nerv = Part.Face(Part.makePolygon(pts_n)).extrude(
-                u3pl * (u1p - u0p))
-            formes_bp.append(nerv)
-        enregistrer(doc, "Bac", Part.makeCompound(formes_bp),
-                    (0.55, 0.6, 0.65))
-        CTX["bac"].append((x0pl, y0pl, x1pl, y1pl, []))
-        enregistrer_nom("Feuille bac acier %d x %d ep %.2f"
-                        % (int(pal_lg), int(pal_la), bep))
-        CTX["masse_bac"] = CTX.get("masse_bac", 0.0) + \
-            pal_lg * pal_la * k_dev * bep * 7.85e-6
-        # dalles agglo du palier (joints perdus, comme la plateforme)
-        n_dp = int((u1p - u0p) // dlr)
-        dxp = (u1p - u0p) - n_dp * dlr
-        cols_p = [dlr] * n_dp
-        if dxp > 1.0:
-            cols_p.append(dxp)
-        u0d = u0p
-        for i in range(len(cols_p)):
-            dc = cols_p[i]
-            td = -(dlg / 2.0 if i % 2 else 0.0)
-            while td < pal_la - 1.0:
-                ta2 = max(0.0, td)
-                tb2 = min(pal_la, td + dlg)
-                entiere = (ta2 == td and tb2 == td + dlg
-                           and dc == dlr)
-                box_cote(cote_e, u0d, ta2, u0d + dc, tb2,
-                         z_bac1, z_bac1 + dep, "Dalle",
-                         (0.8, 0.75, 0.6))
-                CTX["dalles"].append(
-                    rect_cote(cote_e, u0d, ta2, u0d + dc, tb2))
-                if entiere:
-                    enregistrer_nom("Dalle agglo %d x %d ep %d"
-                                    % (int(dlg), int(dlr), int(dep)))
+                    def base_t(ph):
+                        return App.Vector(ph, y1r + 5.0,
+                                          z_haut - sh / 2.0 - 25.0)
                 else:
-                    enregistrer_nom(
-                        "Decoupe dalle agglo %d x %d ep %d"
-                        % (int(tb2 - ta2), int(dc), int(dep)))
-                td += dlg
-            u0d += dc
-        # solives du palier (perpendiculaires) + 2 equerres chacune
-        # v35-5 : si la moitie du palier est plus petite que le pas
-        # des solives (ex palier 1000, pas 800), TROIS solives : les
-        # 2 rives + CELLE DU MILIEU CENTREE (entreaxe regulier,
-        # jamais plus de PasSolives) ; sinon grille classique
-        us_sol = []
-        if (u1p - u0p) / 2.0 < P["PasSolives"]:
-            us_sol.append(u0p)
-            us_sol.append((u0p + u1p - sb) / 2.0)
-            us_sol.append(u1p - sb)
-        else:
-            u_sol = u0p
-            while u_sol + sb <= u1p + 1e-9:
-                us_sol.append(u_sol)
-                u_sol += P["PasSolives"]
-            if us_sol and us_sol[-1] < u1p - sb - 1e-9:
+                    p0, p1 = y0r, y1r
+                    dir_v = App.Vector(-1, 0, 0)
+
+                    def base_t(ph):
+                        return App.Vector(x1r + 5.0, ph,
+                                          z_haut - sh / 2.0 - 25.0)
+                ph = (math.floor(p0 / 100.0) + 1) * 100.0
+                while ph < p1 - 150.0:
+                    cyl = Part.makeCylinder(25.0, sb + 10.0, base_t(ph),
+                                            dir_v)
+                    trous.append(cyl)
+                    cp = base_t(ph)
+                    ctx_list.append((cp.x, cp.y))
+                    ph += 100.0
+                if trous:
+                    objp.Shape = objp.Shape.cut(
+                        Part.makeCompound(trous))
+
+            percer_pal(obj_por, r_por, CTX["perc_port"])
+            # 2 poteaux aux coins exterieurs + platines sol
+            # v35-6 + v35-8 : meme regle que la plateforme : poteaux
+            # en retrait de d0 (demi-platine haute arrondie au module)
+            # des bouts du porteur -> la platine haute ne depasse
+            # plus du porteur ; le TUBE est colle a la face interieure
+            # de la toile du porteur (la platine haute est en applique
+            # interieur), la platine sol reste sous le tube
+            d0p = arrondi_sup(phl / 2.0, M_FAB)
+            if u1p - d0p < u0p + d0p:
+                uus_pot = [(u0p + u1p) / 2.0]
+            else:
+                uus_pot = [u0p + d0p, u1p - d0p]
+            for uu in uus_pot:
+                cc = pt_cote(cote_e, uu, t_por - 48.0, 0.0)
+                tube = Part.makeBox(pw, pw, z0p - 8.0,
+                                    App.Vector(cc.x - pw / 2.0,
+                                               cc.y - pw / 2.0, 8.0))
+                enregistrer(doc, "Poteau palier", tube,
+                            (0.5, 0.5, 0.55))
+                enregistrer_nom("Poteau palier 80x80 l=%d"
+                                % int(z0p - 8.0))
+                ps = Part.makeBox(psl, psl, pl,
+                                  App.Vector(cc.x - psl / 2.0,
+                                             cc.y - psl / 2.0, 0.0))
+                enregistrer(doc, "Platine sol", ps, (0.4, 0.4, 0.45))
+                enregistrer_nom("Platine sol 200x200 ep8")
+                # v35-5 + v35-8 : platine haute en applique sur la
+                # face INTERIEURE de la toile du porteur du palier +
+                # 4 vis M12 x30 en carre ; construction generique dans
+                # le repere du cote (valable pour les 4 cotes et le
+                # flip du porteur)
+                _, t3pt = axes_cote(cote_e)
+                plh_r = rect_cote(cote_e, uu - phl / 2.0, t_por - 8.0,
+                                  uu + phl / 2.0, t_por)
+                plh_p = Part.makeBox(
+                    plh_r[2] - plh_r[0], plh_r[3] - plh_r[1], phh,
+                    App.Vector(plh_r[0], plh_r[1], z_haut - phh))
+                enregistrer(doc, "Platine haute", plh_p,
+                            (0.4, 0.4, 0.45))
+                enregistrer_nom("Platine haute %dx%d ep8"
+                                % (int(phl), int(phh)))
+                for uv in (uu - 75.0, uu + 75.0):
+                    for zv in (z_haut - phh + 75.0, z_haut - 75.0):
+                        faire_vis(doc,
+                                  pt_cote(cote_e, uv, t_por - 8.0, zv),
+                                  t3pt, 30.0)
+                        enregistrer_nom("Vis M12 x30")
+            # v35-5 : plancher du palier = BAC ACIER NERVURE + DALLES
+            # agglo (meme principe que la plateforme, la tole ep3 est
+            # supprimee) ; nervures posees sur les solives du palier
+            r_pl = rect_cote(cote_e, u0p, 0.0, u1p, pal_la)
+            x0pl, y0pl, x1pl, y1pl = r_pl
+            n_nerv = max(int(round(pal_la / pas_reel)), 1)
+            dep_n = (pal_la - (n_nerv - 1) * pas_reel) / 2.0
+            u3pl, t3pl = axes_cote(cote_e)
+            formes_bp = [Part.makeBox(x1pl - x0pl, y1pl - y0pl, bep,
+                                      App.Vector(x0pl, y0pl, z_plq))]
+            for k in range(n_nerv):
+                tc = dep_n + k * pas_reel
+                tg0 = min(max(tc - bni / 2.0, 0.0), pal_la)
+                tg1 = min(max(tc + bni / 2.0, 0.0), pal_la)
+                ts0 = min(max(tc - bns / 2.0, 0.0), pal_la)
+                ts1 = min(max(tc + bns / 2.0, 0.0), pal_la)
+                if tg1 - tg0 < 1.0:
+                    continue
+                pts_n = [pt_cote(cote_e, u0p, tg0, z_haut),
+                         pt_cote(cote_e, u0p, ts0, z_plq),
+                         pt_cote(cote_e, u0p, ts1, z_plq),
+                         pt_cote(cote_e, u0p, tg1, z_haut),
+                         pt_cote(cote_e, u0p, tg0, z_haut)]
+                nerv = Part.Face(Part.makePolygon(pts_n)).extrude(
+                    u3pl * (u1p - u0p))
+                formes_bp.append(nerv)
+            enregistrer(doc, "Bac", Part.makeCompound(formes_bp),
+                        (0.55, 0.6, 0.65))
+            CTX["bac"].append((x0pl, y0pl, x1pl, y1pl, []))
+            enregistrer_nom("Feuille bac acier %d x %d ep %.2f"
+                            % (int(pal_lg), int(pal_la), bep))
+            CTX["masse_bac"] = CTX.get("masse_bac", 0.0) + \
+                pal_lg * pal_la * k_dev * bep * 7.85e-6
+            # dalles agglo du palier (joints perdus, comme la plateforme)
+            n_dp = int((u1p - u0p) // dlr)
+            dxp = (u1p - u0p) - n_dp * dlr
+            cols_p = [dlr] * n_dp
+            if dxp > 1.0:
+                cols_p.append(dxp)
+            u0d = u0p
+            for i in range(len(cols_p)):
+                dc = cols_p[i]
+                td = -(dlg / 2.0 if i % 2 else 0.0)
+                while td < pal_la - 1.0:
+                    ta2 = max(0.0, td)
+                    tb2 = min(pal_la, td + dlg)
+                    entiere = (ta2 == td and tb2 == td + dlg
+                               and dc == dlr)
+                    box_cote(cote_e, u0d, ta2, u0d + dc, tb2,
+                             z_bac1, z_bac1 + dep, "Dalle",
+                             (0.8, 0.75, 0.6))
+                    CTX["dalles"].append(
+                        rect_cote(cote_e, u0d, ta2, u0d + dc, tb2))
+                    if entiere:
+                        enregistrer_nom("Dalle agglo %d x %d ep %d"
+                                        % (int(dlg), int(dlr), int(dep)))
+                    else:
+                        enregistrer_nom(
+                            "Decoupe dalle agglo %d x %d ep %d"
+                            % (int(tb2 - ta2), int(dc), int(dep)))
+                    td += dlg
+                u0d += dc
+            # solives du palier (perpendiculaires) + 2 equerres chacune
+            # v35-5 : si la moitie du palier est plus petite que le pas
+            # des solives (ex palier 1000, pas 800), TROIS solives : les
+            # 2 rives + CELLE DU MILIEU CENTREE (entreaxe regulier,
+            # jamais plus de PasSolives) ; sinon grille classique
+            us_sol = []
+            if (u1p - u0p) / 2.0 < P["PasSolives"]:
+                us_sol.append(u0p)
+                us_sol.append((u0p + u1p - sb) / 2.0)
                 us_sol.append(u1p - sb)
-        t_out = t_por - jeu
-        z_eq0 = z_haut - 283.0
-        z_eq1 = z_haut - 3.0
-        u3eq, t3eq = axes_cote(cote_e)
-
-        def equerre_pal(u_s, t_bout, sens, flip_w=False):
-            # v35-3 : equerre du palier construite dans le repere
-            # du cote (valable pour les 4 cotes) : patte 300 le
-            # long de la toile de la solive palier, patte 60 en
-            # travers au bout ; sens = +1 vers t croissant (cote
-            # plateforme), -1 vers t decroissant (cote porteur du
-            # palier) ; v35-8 : flip_w = toile de la solive cote
-            # -u (solive de rive u1p ouverte vers l'exterieur),
-            # la patte 300 et ses 4 vis passent de l'autre cote
-            ta1 = t_bout + 3.0 * sens
-            tb1 = t_bout + 303.0 * sens
-            ta2 = t_bout - 3.0 * sens
-            tb2 = t_bout
-            if flip_w:
-                r1 = rect_cote(cote_e, u_s - 3.0, min(ta1, tb1),
-                               u_s, max(ta1, tb1))
-                r2 = rect_cote(cote_e, u_s - 3.0, min(ta2, tb2),
-                               u_s + sb - 3.0, max(ta2, tb2))
             else:
-                r1 = rect_cote(cote_e, u_s + sb, min(ta1, tb1),
-                               u_s + sb + 3.0, max(ta1, tb1))
-                r2 = rect_cote(cote_e, u_s + 3.0, min(ta2, tb2),
-                               u_s + sb + 3.0, max(ta2, tb2))
-            b1 = Part.makeBox(r1[2] - r1[0], r1[3] - r1[1],
-                              z_eq1 - z_eq0,
-                              App.Vector(r1[0], r1[1], z_eq0))
-            b2 = Part.makeBox(r2[2] - r2[0], r2[3] - r2[1],
-                              z_eq1 - z_eq0,
-                              App.Vector(r2[0], r2[1], z_eq0))
-            enregistrer(doc, "Equerre",
-                        Part.makeCompound([b1, b2]),
-                        (0.75, 0.45, 0.15))
-            enregistrer_nom("Equerre tole pliee L 60x300 h280")
-            CTX["equerres"].append(
-                (r2[0], min(r1[1], r2[1]), r2[2],
-                 max(r1[3], r2[3])))
-            for k in range(4):
-                tv = min(ta1, tb1) + (k + 0.5) * 300.0 / 4.0
-                if flip_w:
-                    faire_vis(doc,
-                              pt_cote(cote_e, u_s - 3.0, tv,
-                                      z_haut - 150.0),
-                              u3eq, 8.0)
-                else:
-                    faire_vis(doc,
-                              pt_cote(cote_e, u_s + sb + 3.0, tv,
-                                      z_haut - 150.0),
-                              u3eq * -1.0, 8.0)
-                enregistrer_nom("Vis M12 x8")
-            for zv in (z_haut - 250.0, z_haut - 50.0):
-                faire_vis(doc,
-                          pt_cote(cote_e, u_s + sb / 2.0,
-                                  t_bout - 3.0 * sens, zv),
-                          t3eq * (-sens), 9.0)
-                enregistrer_nom("Vis M12 x9")
+                u_sol = u0p
+                while u_sol + sb <= u1p + 1e-9:
+                    us_sol.append(u_sol)
+                    u_sol += P["PasSolives"]
+                if us_sol and us_sol[-1] < u1p - sb - 1e-9:
+                    us_sol.append(u1p - sb)
+            t_out = t_por - jeu
+            z_eq0 = z_haut - 283.0
+            z_eq1 = z_haut - 3.0
+            u3eq, t3eq = axes_cote(cote_e)
 
-        for u_sol in us_sol:
-            # v35-8 : la solive de rive u1p OUVRE VERS L'EXTERIEUR
-            # (toile cote interieur, flip) ; les autres gardent
-            # la toile cote +u
-            flip_s = (u_sol + sb >= u1p - 0.5)
-            r_s = rect_cote(cote_e, u_sol, 0.0, u_sol + sb, t_out)
-            obj_s = poutre_pal(u_sol, 0.0, u_sol + sb, t_out,
-                               flip_s, "Solive palier")
-            # v35-5 : trous D50 pas 100 dans la toile (solives
-            # identiques a celles de la plateforme)
-            percer_pal(obj_s, r_s, CTX["perc_sol"])
-            enregistrer_nom("Solive C 60x300 l=%d"
-                            % int(arrondi_inf(t_out)))
-            CTX["esc_top"].append(("R",) + r_s)
-            # equerre cote plateforme (bout de solive en t = 0)
-            equerre_pal(u_sol, 0.0, 1.0, flip_s)
-            # equerre cote porteur du palier (bout en t = t_out)
-            equerre_pal(u_sol, t_out, -1.0, flip_s)
-        print("Escalier : palier longitudinal %d x %d accroche par"
-              " equerres, 2 poteaux"
-              % (int(pal_lg), int(pal_la)))
+            def equerre_pal(u_s, t_bout, sens, flip_w=False):
+                # v35-3 : equerre du palier construite dans le repere
+                # du cote (valable pour les 4 cotes) : patte 300 le
+                # long de la toile de la solive palier, patte 60 en
+                # travers au bout ; sens = +1 vers t croissant (cote
+                # plateforme), -1 vers t decroissant (cote porteur du
+                # palier) ; v35-8 : flip_w = toile de la solive cote
+                # -u (solive de rive u1p ouverte vers l'exterieur),
+                # la patte 300 et ses 4 vis passent de l'autre cote
+                ta1 = t_bout + 3.0 * sens
+                tb1 = t_bout + 303.0 * sens
+                ta2 = t_bout - 3.0 * sens
+                tb2 = t_bout
+                if flip_w:
+                    r1 = rect_cote(cote_e, u_s - 3.0, min(ta1, tb1),
+                                   u_s, max(ta1, tb1))
+                    r2 = rect_cote(cote_e, u_s - 3.0, min(ta2, tb2),
+                                   u_s + sb - 3.0, max(ta2, tb2))
+                else:
+                    r1 = rect_cote(cote_e, u_s + sb, min(ta1, tb1),
+                                   u_s + sb + 3.0, max(ta1, tb1))
+                    r2 = rect_cote(cote_e, u_s + 3.0, min(ta2, tb2),
+                                   u_s + sb + 3.0, max(ta2, tb2))
+                b1 = Part.makeBox(r1[2] - r1[0], r1[3] - r1[1],
+                                  z_eq1 - z_eq0,
+                                  App.Vector(r1[0], r1[1], z_eq0))
+                b2 = Part.makeBox(r2[2] - r2[0], r2[3] - r2[1],
+                                  z_eq1 - z_eq0,
+                                  App.Vector(r2[0], r2[1], z_eq0))
+                enregistrer(doc, "Equerre",
+                            Part.makeCompound([b1, b2]),
+                            (0.75, 0.45, 0.15))
+                enregistrer_nom("Equerre tole pliee L 60x300 h280")
+                CTX["equerres"].append(
+                    (r2[0], min(r1[1], r2[1]), r2[2],
+                     max(r1[3], r2[3])))
+                for k in range(4):
+                    tv = min(ta1, tb1) + (k + 0.5) * 300.0 / 4.0
+                    if flip_w:
+                        faire_vis(doc,
+                                  pt_cote(cote_e, u_s - 3.0, tv,
+                                          z_haut - 150.0),
+                                  u3eq, 8.0)
+                    else:
+                        faire_vis(doc,
+                                  pt_cote(cote_e, u_s + sb + 3.0, tv,
+                                          z_haut - 150.0),
+                                  u3eq * -1.0, 8.0)
+                    enregistrer_nom("Vis M12 x8")
+                for zv in (z_haut - 250.0, z_haut - 50.0):
+                    faire_vis(doc,
+                              pt_cote(cote_e, u_s + sb / 2.0,
+                                      t_bout - 3.0 * sens, zv),
+                              t3eq * (-sens), 9.0)
+                    enregistrer_nom("Vis M12 x9")
+
+            for u_sol in us_sol:
+                # v35-8 : la solive de rive u1p OUVRE VERS L'EXTERIEUR
+                # (toile cote interieur, flip) ; les autres gardent
+                # la toile cote +u
+                flip_s = (u_sol + sb >= u1p - 0.5)
+                r_s = rect_cote(cote_e, u_sol, 0.0, u_sol + sb, t_out)
+                obj_s = poutre_pal(u_sol, 0.0, u_sol + sb, t_out,
+                                   flip_s, "Solive palier")
+                # v35-5 : trous D50 pas 100 dans la toile (solives
+                # identiques a celles de la plateforme)
+                percer_pal(obj_s, r_s, CTX["perc_sol"])
+                enregistrer_nom("Solive C 60x300 l=%d"
+                                % int(arrondi_inf(t_out)))
+                CTX["esc_top"].append(("R",) + r_s)
+                # equerre cote plateforme (bout de solive en t = 0)
+                equerre_pal(u_sol, 0.0, 1.0, flip_s)
+                # equerre cote porteur du palier (bout en t = t_out)
+                equerre_pal(u_sol, t_out, -1.0, flip_s)
+            print("Escalier : palier longitudinal %d x %d accroche par"
+                  " equerres, 2 poteaux"
+                  % (int(pal_lg), int(pal_la)))
         # marches k = 1..n_m-1 : CAILLEBOTIS sans contremarche,
         # poses et fixes sur les limons (v35-1)
         u_ma = u_esc - esc_la / 2.0
         for k in range(1, n_m):
-            ta = pal_la + (n_m - 1 - k) * giron
-            tb = pal_la + (n_m - k) * giron
+            ta = pal_la0 + (n_m - 1 - k) * giron
+            tb = pal_la0 + (n_m - k) * giron
             xt0, yt0, xt1, yt1 = rect_cote(cote_e, u_ma, ta,
                                            u_ma + esc_la, tb)
             march = Part.makeBox(xt1 - xt0, yt1 - yt0, 30.0,
@@ -1443,13 +1468,14 @@ def construire(doc):
         # v35-7 : NEZ DE MARCHE en tete de l'escalier : tole pliee
         # (patte horizontale sur le plancher + patte verticale)
         # qui cache le chant du bac acier et de la dalle
-        xn0, yn0, xn1, yn1 = rect_cote(cote_e, u_ma, pal_la - 60.0,
-                                       u_ma + esc_la, pal_la)
+        xn0, yn0, xn1, yn1 = rect_cote(cote_e, u_ma,
+                                       pal_la0 - 60.0,
+                                       u_ma + esc_la, pal_la0)
         p_hn = Part.makeBox(xn1 - xn0, yn1 - yn0, 3.0,
                             App.Vector(xn0, yn0, zf))
-        xv0n, yv0n, xv1n, yv1n = rect_cote(cote_e, u_ma, pal_la,
+        xv0n, yv0n, xv1n, yv1n = rect_cote(cote_e, u_ma, pal_la0,
                                            u_ma + esc_la,
-                                           pal_la + 3.0)
+                                           pal_la0 + 3.0)
         p_vn = Part.makeBox(xv1n - xv0n, yv1n - yv0n, 45.0,
                             App.Vector(xv0n, yv0n, zf - 45.0))
         enregistrer(doc, "Nez de marche",
@@ -1465,12 +1491,12 @@ def construire(doc):
         pente = -h_m / giron
 
         def z_nez(tt):
-            return zf - h_m + (tt - pal_la) * pente
+            return zf - h_m + (tt - pal_la0) * pente
 
         u_l1 = u_esc - 400.0 - sb
         u_l2 = u_esc + 400.0
-        t1 = pal_la - 100.0
-        t2 = pal_la + emprise + 150.0
+        t1 = pal_la0 - 100.0
+        t2 = pal_la0 + emprise + 150.0
         z1 = z_nez(t1) - 30.0
         z2 = z_nez(t2) - 30.0
         dtot = t2 - t1
@@ -1552,27 +1578,43 @@ def construire(doc):
         # palier : patte verticale contre la face du porteur (2 vis
         # M12 x30 dans la platine/flange basse), patte horizontale
         # sous la campagne basse du limon
-        z_app = z_nez(t_por) - 3.0
-        for uc in (u_l1, u_l2):
-            xm0, ym0, xm1, ym1 = rect_cote(cote_e, uc, t_por - 3.0,
-                                           uc + sb, pal_la)
-            pat_h = Part.makeBox(xm1 - xm0, ym1 - ym0, 3.0,
-                                 App.Vector(xm0, ym0, z_app - 3.0))
-            xv0, yv0, xv1, yv1 = rect_cote(cote_e, uc, t_por - 3.0,
-                                           uc + sb, t_por)
-            pat_v = Part.makeBox(xv1 - xv0, yv1 - yv0,
-                                 z_app - z_struct,
-                                 App.Vector(xv0, yv0, z_struct))
-            enregistrer(doc, "Appui limon",
-                        Part.makeCompound([pat_h, pat_v]),
-                        (0.75, 0.45, 0.15))
-            enregistrer_nom("Piece en L appui limon 60x60 ep3")
-            for uu_v in (uc + 15.0, uc + sb - 15.0):
-                faire_vis(doc,
-                          pt_cote(cote_e, uu_v, t_por,
-                                  z_struct + 1.5),
-                          t3e, 30.0)
-                enregistrer_nom("Vis M12 x30")
+        # v36 : SANS palier, fixation DIRECTE de la tete du limon
+        # dans la solive de rive de la plateforme (vis M12 x30 dans
+        # les campagnes haute et basse ; la solive de rive est
+        # ouverte vers l'exterieur depuis la v35-8)
+        if pal_oui:
+            z_app = z_nez(t_por) - 3.0
+            for uc in (u_l1, u_l2):
+                xm0, ym0, xm1, ym1 = rect_cote(cote_e, uc,
+                                               t_por - 3.0,
+                                               uc + sb, pal_la0)
+                pat_h = Part.makeBox(xm1 - xm0, ym1 - ym0, 3.0,
+                                     App.Vector(xm0, ym0,
+                                                z_app - 3.0))
+                xv0, yv0, xv1, yv1 = rect_cote(cote_e, uc,
+                                               t_por - 3.0,
+                                               uc + sb, t_por)
+                pat_v = Part.makeBox(xv1 - xv0, yv1 - yv0,
+                                     z_app - z_struct,
+                                     App.Vector(xv0, yv0, z_struct))
+                enregistrer(doc, "Appui limon",
+                            Part.makeCompound([pat_h, pat_v]),
+                            (0.75, 0.45, 0.15))
+                enregistrer_nom("Piece en L appui limon 60x60 ep3")
+                for uu_v in (uc + 15.0, uc + sb - 15.0):
+                    faire_vis(doc,
+                              pt_cote(cote_e, uu_v, t_por,
+                                      z_struct + 1.5),
+                              t3e, 30.0)
+                    enregistrer_nom("Vis M12 x30")
+        else:
+            for uc in (u_l1, u_l2):
+                for uu_v in (uc + 15.0, uc + sb - 15.0):
+                    for zv in (z_struct + 1.5, z_haut - 1.5):
+                        faire_vis(doc,
+                                  pt_cote(cote_e, uu_v, 0.0, zv),
+                                  t3e * -1.0, 30.0)
+                        enregistrer_nom("Vis M12 x30")
         # garde-corps d'escalier : poteaux 40x40 sur limons,
         # lisses inclinees D30
         t0g = max(t1, t_por)
@@ -1601,192 +1643,195 @@ def construire(doc):
                 enregistrer(doc, "Lisse escalier", cyl,
                             (0.6, 0.6, 0.65))
                 enregistrer_nom("Lisse escalier D30 l=%d" % int(ln))
-        # v35-9 : garde-corps du palier = CONFIG PLATEFORME :
-        # poteaux 40x40 EN APPLIQUE a l'exterieur des bords et A
-        # FLEUR DES SOLIVES (base a z_struct comme les poteaux de
-        # la plateforme), 2 vis M12 x120 (z_haut-15 / z_haut-285)
-        # de fixation dans le porteur ou les solives de rive + 1
-        # vis autoforeuse par poteau ; RETRAIT DE 400 des coins
-        # (les vis doivent tomber dans les solives, qui s'arretent
-        # a t_out) ; ouverture a la tete d'escalier conservee
-        bw_esc = snap50(max(P["BarriereLarg"],
-                            P["EscalierLarg"] + 200.0))
-        oa_g = u_esc - bw_esc / 2.0
-        ob_g = u_esc + bw_esc / 2.0
-        z_gp_top = zf + P["GCHautLisse"] + 30.0
-        u3g, t3g = axes_cote(cote_e)
-        gp_faits = []
+        # v36 : garde-corps du palier seulement si Palier;1
+        if pal_oui:
+            # v35-9 : garde-corps du palier = CONFIG PLATEFORME :
+            # poteaux 40x40 EN APPLIQUE a l'exterieur des bords et A
+            # FLEUR DES SOLIVES (base a z_struct comme les poteaux de
+            # la plateforme), 2 vis M12 x120 (z_haut-15 / z_haut-285)
+            # de fixation dans le porteur ou les solives de rive + 1
+            # vis autoforeuse par poteau ; RETRAIT DE 400 des coins
+            # (les vis doivent tomber dans les solives, qui s'arretent
+            # a t_out) ; ouverture a la tete d'escalier conservee
+            bw_esc = snap50(max(P["BarriereLarg"],
+                                P["EscalierLarg"] + 200.0))
+            oa_g = u_esc - bw_esc / 2.0
+            ob_g = u_esc + bw_esc / 2.0
+            z_gp_top = zf + P["GCHautLisse"] + 30.0
+            u3g, t3g = axes_cote(cote_e)
+            gp_faits = []
 
-        def poteau_gc_pal(ua, ta, ub, tb, du, dt):
-            # poteau en applique : boite (ua,ta)-(ub,tb) posee
-            # HORS du plancher ; du/dt = direction de fixation
-            # (unitaire, vers la structure, en repere cote) ;
-            # 2 vis M12 x120 + 1 vis autoforeuse plinthe, meme
-            # geometrie relative que les poteaux plateforme
-            uc2 = (ua + ub) / 2.0
-            tc2 = (ta + tb) / 2.0
-            cle2 = (int(round(uc2 / 50.0)),
-                    int(round(tc2 / 50.0)))
-            if cle2 in gp_faits:
-                return
-            gp_faits.append(cle2)
-            box_cote(cote_e, ua, ta, ub, tb, z_struct, z_gp_top,
-                     "Poteau GC palier", (0.5, 0.5, 0.55))
-            enregistrer_nom("Poteau GC 40x40 l=%d"
-                            % int(z_gp_top - z_struct))
-            ppc = pt_cote(cote_e, uc2, tc2, 0.0)
-            CTX["gc_posts"].append((ppc.x, ppc.y))
-            vg = App.Vector(du * u3g.x + dt * t3g.x,
-                            du * u3g.y + dt * t3g.y, 0.0)
-            for zv in (z_haut - 15.0, z_haut - 285.0):
+            def poteau_gc_pal(ua, ta, ub, tb, du, dt):
+                # poteau en applique : boite (ua,ta)-(ub,tb) posee
+                # HORS du plancher ; du/dt = direction de fixation
+                # (unitaire, vers la structure, en repere cote) ;
+                # 2 vis M12 x120 + 1 vis autoforeuse plinthe, meme
+                # geometrie relative que les poteaux plateforme
+                uc2 = (ua + ub) / 2.0
+                tc2 = (ta + tb) / 2.0
+                cle2 = (int(round(uc2 / 50.0)),
+                        int(round(tc2 / 50.0)))
+                if cle2 in gp_faits:
+                    return
+                gp_faits.append(cle2)
+                box_cote(cote_e, ua, ta, ub, tb, z_struct, z_gp_top,
+                         "Poteau GC palier", (0.5, 0.5, 0.55))
+                enregistrer_nom("Poteau GC 40x40 l=%d"
+                                % int(z_gp_top - z_struct))
+                ppc = pt_cote(cote_e, uc2, tc2, 0.0)
+                CTX["gc_posts"].append((ppc.x, ppc.y))
+                vg = App.Vector(du * u3g.x + dt * t3g.x,
+                                du * u3g.y + dt * t3g.y, 0.0)
+                for zv in (z_haut - 15.0, z_haut - 285.0):
+                    faire_vis(doc,
+                              pt_cote(cote_e, uc2 + 20.0 * du,
+                                      tc2 + 20.0 * dt, zv),
+                              vg, 120.0)
+                    enregistrer_nom("Vis M12 x120")
                 faire_vis(doc,
-                          pt_cote(cote_e, uc2 + 20.0 * du,
-                                  tc2 + 20.0 * dt, zv),
-                          vg, 120.0)
-                enregistrer_nom("Vis M12 x120")
-            faire_vis(doc,
-                      pt_cote(cote_e, uc2 - 26.0 * du,
-                              tc2 - 26.0 * dt, zf + 50.0),
-                      vg, 16.0, diam=4.8, nom="Vis autoforeuse")
-            enregistrer_nom("Vis autoforeuse 4,8x16")
+                          pt_cote(cote_e, uc2 - 26.0 * du,
+                                  tc2 - 26.0 * dt, zf + 50.0),
+                          vg, 16.0, diam=4.8, nom="Vis autoforeuse")
+                enregistrer_nom("Vis autoforeuse 4,8x16")
 
-        # bords A (u0p) et B (u1p) : poteaux en applique hors du
-        # palier, a fleur de la solive de rive (qui court sur
-        # toute la longueur) ; coin exterieur en RETRAIT de 400
-        centres_ab = [20.0, pal_la - 400.0]
-        if centres_ab[1] - centres_ab[0] < 120.0:
-            centres_ab = [pal_la / 2.0]
-        span_ab = centres_ab[-1] - centres_ab[0]
-        if span_ab > P["GCEntraxeMax"] + 1.0:
-            n_ab = int(math.ceil(span_ab / P["GCEntraxeMax"]))
-            st_ab = arrondi_sup(span_ab / n_ab, M_FAB)
-            centres_ab = [centres_ab[0] + k * st_ab
-                          for k in range(int(round(span_ab
-                                                   / st_ab)) + 1)]
-            if centres_ab[-1] < (pal_la - 400.0) - 1.0:
-                centres_ab.append(pal_la - 400.0)
-        for tc in centres_ab:
-            poteau_gc_pal(u0p - 40.0, tc - 20.0, u0p, tc + 20.0,
-                          1.0, 0.0)
-            poteau_gc_pal(u1p, tc - 20.0, u1p + 40.0, tc + 20.0,
-                          -1.0, 0.0)
-        # bord E (exterieur, t = pal_la) : poteaux seulement la ou
-        # l'ouverture tete d'escalier laisse du rail ; coins en
-        # retrait de 400 (vis dans le porteur)
-        fixes_e = []
-        if oa_g - 20.0 > u0p + 20.0 + 1.0:
-            fixes_e += [u0p + 400.0, oa_g - 20.0]
-        if ob_g + 20.0 < u1p - 20.0 - 1.0:
-            fixes_e += [ob_g + 20.0, u1p - 400.0]
-        fixes_e = sorted(set(fixes_e))
-        centres_e = list(fixes_e)
-        for j in range(len(fixes_e) - 1):
-            a, b = fixes_e[j], fixes_e[j + 1]
-            if b - a <= 1.0 or (oa_g < b and ob_g > a):
-                continue
-            n_e = max(int(math.ceil((b - a)
-                                    / P["GCEntraxeMax"])), 1)
-            st_e = arrondi_sup((b - a) / n_e, M_FAB)
-            for k in range(1, n_e):
-                centres_e.append(a + k * st_e)
-        for uc2 in centres_e:
-            poteau_gc_pal(uc2 - 20.0, pal_la, uc2 + 20.0,
-                          pal_la + 40.0, 0.0, -1.0)
+            # bords A (u0p) et B (u1p) : poteaux en applique hors du
+            # palier, a fleur de la solive de rive (qui court sur
+            # toute la longueur) ; coin exterieur en RETRAIT de 400
+            centres_ab = [20.0, pal_la - 400.0]
+            if centres_ab[1] - centres_ab[0] < 120.0:
+                centres_ab = [pal_la / 2.0]
+            span_ab = centres_ab[-1] - centres_ab[0]
+            if span_ab > P["GCEntraxeMax"] + 1.0:
+                n_ab = int(math.ceil(span_ab / P["GCEntraxeMax"]))
+                st_ab = arrondi_sup(span_ab / n_ab, M_FAB)
+                centres_ab = [centres_ab[0] + k * st_ab
+                              for k in range(int(round(span_ab
+                                                       / st_ab)) + 1)]
+                if centres_ab[-1] < (pal_la - 400.0) - 1.0:
+                    centres_ab.append(pal_la - 400.0)
+            for tc in centres_ab:
+                poteau_gc_pal(u0p - 40.0, tc - 20.0, u0p, tc + 20.0,
+                              1.0, 0.0)
+                poteau_gc_pal(u1p, tc - 20.0, u1p + 40.0, tc + 20.0,
+                              -1.0, 0.0)
+            # bord E (exterieur, t = pal_la) : poteaux seulement la ou
+            # l'ouverture tete d'escalier laisse du rail ; coins en
+            # retrait de 400 (vis dans le porteur)
+            fixes_e = []
+            if oa_g - 20.0 > u0p + 20.0 + 1.0:
+                fixes_e += [u0p + 400.0, oa_g - 20.0]
+            if ob_g + 20.0 < u1p - 20.0 - 1.0:
+                fixes_e += [ob_g + 20.0, u1p - 400.0]
+            fixes_e = sorted(set(fixes_e))
+            centres_e = list(fixes_e)
+            for j in range(len(fixes_e) - 1):
+                a, b = fixes_e[j], fixes_e[j + 1]
+                if b - a <= 1.0 or (oa_g < b and ob_g > a):
+                    continue
+                n_e = max(int(math.ceil((b - a)
+                                        / P["GCEntraxeMax"])), 1)
+                st_e = arrondi_sup((b - a) / n_e, M_FAB)
+                for k in range(1, n_e):
+                    centres_e.append(a + k * st_e)
+            for uc2 in centres_e:
+                poteau_gc_pal(uc2 - 20.0, pal_la, uc2 + 20.0,
+                              pal_la + 40.0, 0.0, -1.0)
 
-        def tube_gp(p1, p2):
-            d = p2 - p1
-            ln = math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z)
-            cyl = Part.makeCylinder(15.0, ln, p1,
-                                    App.Vector(d.x / ln, d.y / ln,
-                                               0.0))
-            enregistrer(doc, "Lisse GC", cyl, (0.6, 0.6, 0.65))
-            enregistrer_nom("Tube lisse D30 l=%d" % int(ln))
-            CTX["gc_tubes"].append((p1.x, p1.y, p2.x, p2.y))
+            def tube_gp(p1, p2):
+                d = p2 - p1
+                ln = math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z)
+                cyl = Part.makeCylinder(15.0, ln, p1,
+                                        App.Vector(d.x / ln, d.y / ln,
+                                                   0.0))
+                enregistrer(doc, "Lisse GC", cyl, (0.6, 0.6, 0.65))
+                enregistrer_nom("Tube lisse D30 l=%d" % int(ln))
+                CTX["gc_tubes"].append((p1.x, p1.y, p2.x, p2.y))
 
-        for zl in (zf + P["GCHautLisse"], zf + P["GCSousLisse"]):
-            # v35-9 : bords A/B a 56 hors des poteaux (regle
-            # plateforme), de la ligne des tubes plateforme
-            # (t = 56) au bord exterieur (t = pal_la + 56)
-            tube_gp(pt_cote(cote_e, u0p - 56.0, 56.0, zl),
-                    pt_cote(cote_e, u0p - 56.0, pal_la + 56.0, zl))
-            tube_gp(pt_cote(cote_e, u1p + 56.0, 56.0, zl),
-                    pt_cote(cote_e, u1p + 56.0, pal_la + 56.0, zl))
-            # bord exterieur, coupe devant la tete d'escalier
-            for (ra2, rb2) in ((u0p - 56.0, oa_g + 60.0),
-                               (ob_g - 60.0, u1p + 56.0)):
-                if rb2 - ra2 > 1.0:
-                    tube_gp(pt_cote(cote_e, ra2, pal_la + 56.0, zl),
-                            pt_cote(cote_e, rb2, pal_la + 56.0, zl))
-            # v35-9 : CONNECTEURS de continuite : sur la ligne des
-            # tubes plateforme (t = 56), du bout du tube plateforme
-            # (dernier poteau + 80) jusqu'a la ligne du bord A/B
-            if oa_g + 60.0 < u0p - 56.0 - 1.0:
-                tube_gp(pt_cote(cote_e, oa_g + 60.0, 56.0, zl),
-                        pt_cote(cote_e, u0p - 56.0, 56.0, zl))
-            if ob_g - 60.0 > u1p + 56.0 + 1.0:
+            for zl in (zf + P["GCHautLisse"], zf + P["GCSousLisse"]):
+                # v35-9 : bords A/B a 56 hors des poteaux (regle
+                # plateforme), de la ligne des tubes plateforme
+                # (t = 56) au bord exterieur (t = pal_la + 56)
+                tube_gp(pt_cote(cote_e, u0p - 56.0, 56.0, zl),
+                        pt_cote(cote_e, u0p - 56.0, pal_la + 56.0, zl))
                 tube_gp(pt_cote(cote_e, u1p + 56.0, 56.0, zl),
-                        pt_cote(cote_e, ob_g - 60.0, 56.0, zl))
-        # v35-9 : PLINTHE du palier PLAQUEE sur la face interieure
-        # des poteaux (hors du plancher : plus de conflit avec le
-        # bac/dalles) ; CONTINUES avec la plinthe plateforme via
-        # des connecteurs sur la ligne t -3..0
-        n_pl_g = 0
-        # bords A/B : de la ligne plateforme (t = 0) au bord
-        # exterieur (t = pal_la - 3)
-        for (ua_p, ub_p) in ((u0p, u0p + 3.0), (u1p - 3.0, u1p)):
-            box_cote(cote_e, ua_p, 0.0, ub_p, pal_la - 3.0,
-                     z_haut, zf + P["GCPlintheHaut"], "Plinthe",
-                     (0.65, 0.65, 0.7))
-            enregistrer_nom(
-                "Plinthe tole pliee l=%d (pli 10x10x10)"
-                % int(pal_la - 3.0))
-            n_pl_g += 1
-        # bord exterieur : segments interrompus devant la tete
-        # d'escalier (s'il reste du rail de part et d'autre)
-        segs_e = []
-        if oa_g - 20.0 > u0p + 20.0 + 1.0:
-            segs_e.append((u0p, oa_g - 20.0))
-        if ob_g + 20.0 < u1p - 20.0 - 1.0:
-            segs_e.append((ob_g + 20.0, u1p))
-        for (pa, pb) in segs_e:
-            if pb - pa < 50.0:
-                continue
-            box_cote(cote_e, pa, pal_la - 3.0, pb, pal_la,
-                     z_haut, zf + P["GCPlintheHaut"], "Plinthe",
-                     (0.65, 0.65, 0.7))
-            enregistrer_nom(
-                "Plinthe tole pliee l=%d (pli 10x10x10)"
-                % int(pb - pa))
-            n_pl_g += 1
-        # connecteurs de continuite vers la plinthe plateforme
-        # (ligne t -3..0, du bout de la plinthe plateforme
-        # jusqu'au palier)
-        if oa_g - 20.0 < u0p - 1.0:
-            box_cote(cote_e, oa_g - 20.0, -3.0, u0p, 0.0,
-                     z_haut, zf + P["GCPlintheHaut"], "Plinthe",
-                     (0.65, 0.65, 0.7))
-            enregistrer_nom(
-                "Plinthe tole pliee l=%d (pli 10x10x10)"
-                % int(u0p - (oa_g - 20.0)))
-            n_pl_g += 1
-        if ob_g + 20.0 > u1p + 1.0:
-            box_cote(cote_e, u1p, -3.0, ob_g + 20.0, 0.0,
-                     z_haut, zf + P["GCPlintheHaut"], "Plinthe",
-                     (0.65, 0.65, 0.7))
-            enregistrer_nom(
-                "Plinthe tole pliee l=%d (pli 10x10x10)"
-                % int((ob_g + 20.0) - u1p))
-            n_pl_g += 1
-        print("Garde-corps palier : plinthes posees : %d" % n_pl_g)
-        # coudes plastique articule : 2 jonctions plateforme
-        # (ligne plateforme -> bord A/B) + 2 angles exterieurs
-        # si le bord E est garde
-        enregistrer_nom("Coude plastique articule D30",
-                        4 if segs_e else 2)
+                        pt_cote(cote_e, u1p + 56.0, pal_la + 56.0, zl))
+                # bord exterieur, coupe devant la tete d'escalier
+                for (ra2, rb2) in ((u0p - 56.0, oa_g + 60.0),
+                                   (ob_g - 60.0, u1p + 56.0)):
+                    if rb2 - ra2 > 1.0:
+                        tube_gp(pt_cote(cote_e, ra2, pal_la + 56.0, zl),
+                                pt_cote(cote_e, rb2, pal_la + 56.0, zl))
+                # v35-9 : CONNECTEURS de continuite : sur la ligne des
+                # tubes plateforme (t = 56), du bout du tube plateforme
+                # (dernier poteau + 80) jusqu'a la ligne du bord A/B
+                if oa_g + 60.0 < u0p - 56.0 - 1.0:
+                    tube_gp(pt_cote(cote_e, oa_g + 60.0, 56.0, zl),
+                            pt_cote(cote_e, u0p - 56.0, 56.0, zl))
+                if ob_g - 60.0 > u1p + 56.0 + 1.0:
+                    tube_gp(pt_cote(cote_e, u1p + 56.0, 56.0, zl),
+                            pt_cote(cote_e, ob_g - 60.0, 56.0, zl))
+            # v35-9 : PLINTHE du palier PLAQUEE sur la face interieure
+            # des poteaux (hors du plancher : plus de conflit avec le
+            # bac/dalles) ; CONTINUES avec la plinthe plateforme via
+            # des connecteurs sur la ligne t -3..0
+            n_pl_g = 0
+            # bords A/B : de la ligne plateforme (t = 0) au bord
+            # exterieur (t = pal_la - 3)
+            for (ua_p, ub_p) in ((u0p, u0p + 3.0), (u1p - 3.0, u1p)):
+                box_cote(cote_e, ua_p, 0.0, ub_p, pal_la - 3.0,
+                         z_haut, zf + P["GCPlintheHaut"], "Plinthe",
+                         (0.65, 0.65, 0.7))
+                enregistrer_nom(
+                    "Plinthe tole pliee l=%d (pli 10x10x10)"
+                    % int(pal_la - 3.0))
+                n_pl_g += 1
+            # bord exterieur : segments interrompus devant la tete
+            # d'escalier (s'il reste du rail de part et d'autre)
+            segs_e = []
+            if oa_g - 20.0 > u0p + 20.0 + 1.0:
+                segs_e.append((u0p, oa_g - 20.0))
+            if ob_g + 20.0 < u1p - 20.0 - 1.0:
+                segs_e.append((ob_g + 20.0, u1p))
+            for (pa, pb) in segs_e:
+                if pb - pa < 50.0:
+                    continue
+                box_cote(cote_e, pa, pal_la - 3.0, pb, pal_la,
+                         z_haut, zf + P["GCPlintheHaut"], "Plinthe",
+                         (0.65, 0.65, 0.7))
+                enregistrer_nom(
+                    "Plinthe tole pliee l=%d (pli 10x10x10)"
+                    % int(pb - pa))
+                n_pl_g += 1
+            # connecteurs de continuite vers la plinthe plateforme
+            # (ligne t -3..0, du bout de la plinthe plateforme
+            # jusqu'au palier)
+            if oa_g - 20.0 < u0p - 1.0:
+                box_cote(cote_e, oa_g - 20.0, -3.0, u0p, 0.0,
+                         z_haut, zf + P["GCPlintheHaut"], "Plinthe",
+                         (0.65, 0.65, 0.7))
+                enregistrer_nom(
+                    "Plinthe tole pliee l=%d (pli 10x10x10)"
+                    % int(u0p - (oa_g - 20.0)))
+                n_pl_g += 1
+            if ob_g + 20.0 > u1p + 1.0:
+                box_cote(cote_e, u1p, -3.0, ob_g + 20.0, 0.0,
+                         z_haut, zf + P["GCPlintheHaut"], "Plinthe",
+                         (0.65, 0.65, 0.7))
+                enregistrer_nom(
+                    "Plinthe tole pliee l=%d (pli 10x10x10)"
+                    % int((ob_g + 20.0) - u1p))
+                n_pl_g += 1
+            print("Garde-corps palier : plinthes posees : %d" % n_pl_g)
+            # coudes plastique articule : 2 jonctions plateforme
+            # (ligne plateforme -> bord A/B) + 2 angles exterieurs
+            # si le bord E est garde
+            enregistrer_nom("Coude plastique articule D30",
+                            4 if segs_e else 2)
         # vues : profil de l'escalier pour la vue du cote concerne
         esc_items = CTX["esc_face"] if cote_e in (3, 4) \
             else CTX["esc_droite"]
-        esc_items.append(("L", u0p, zf - 3.0, u1p, zf - 3.0))
+        if pal_oui:
+            esc_items.append(("L", u0p, zf - 3.0, u1p, zf - 3.0))
         for k in range(1, n_m):
             # v35-1 : marches caillebotis sans contremarche :
             # seules les lignes de nez sont tracees
