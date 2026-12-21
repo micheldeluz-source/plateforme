@@ -1,6 +1,12 @@
 # -*- coding: utf-8 -*-
 # =====================================================================
-# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v35-10
+# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v35-11
+#   - v35-11 : PORTEURS : PLUS de petit morceau en extremite ->
+#     le porteur qui porte le dernier poteau de chaque extremite
+#     est UN SEUL morceau (du bord de la plateforme jusqu'a
+#     l'axe du poteau suivant) ; poteaux intermediaires :
+#     joints d'axe comme avant (si 2 poteaux : porteur d'un
+#     seul morceau bord a bord)
 #   - v35-10 : PLATINE HAUTE : largeur PAR DEFAUT 450 (au lieu
 #     de 600, meme valeur que plateforme_exemple.csv) -> plus de
 #     chevauchement des 2 platines hautes du palier (sur un
@@ -685,7 +691,11 @@ def construire(doc):
             ln["eq_dn"] = ("mouth", cy - 91.0)
 
     # ---- section 1 : porteuses en troncons + renforts dos a dos ----
-    cuts = [0.0] + cxs + [float(L)]
+    # v35-11 : les coupes se font aux AXES des poteaux
+    # intermediaires uniquement ; pas de coupe a l'axe des poteaux
+    # d'extremite (le porteur d'extremite va du bord de la
+    # plateforme a l'axe du poteau suivant = UN SEUL morceau)
+    cuts = [0.0] + list(cxs[1:-1]) + [float(L)]
     troncons = [(cuts[j], cuts[j + 1]) for j in range(len(cuts) - 1)]
     n_tr = 0
     def perc_piece(yw_a, yw_b, xa, xb):
