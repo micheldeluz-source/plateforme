@@ -1,6 +1,16 @@
 # -*- coding: utf-8 -*-
 # =====================================================================
-# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v37
+# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v38
+#   - v38 : TYPE C : l'escalier est CENTRE dans la tremie (marges
+#     egales de part et d'autre des limons) ; largeur de tremie
+#     demandee = EscalierLarg + 2 x 150 mm, bords poses sur des
+#     FACES DE SOLIVES (sinon le bord du trou ne reposerait sur
+#     rien) -> tremie elargie a la 1re position possible et vol
+#     centre dedans ; DXF 3D REECRIT (R12 ASCII maison, plus
+#     d'importDXF) : 1 BLOC + 1 INSERT PAR PIECE avec la
+#     geometrie en 3DFACE, et un CALQUE PAR TYPE (POTEAU, SOLIVE,
+#     EQUERRE, VIS, BAC, DALLE, LIMON, MARCHE...) -> pieces
+#     selectionnables bloc par bloc et filtrables par calque
 #   - v37 : TYPE C (EN TREMIE) : le vol descend SOUS le plancher,
 #     le long de la facade a l'INTERIEUR de la plateforme (miroir
 #     du type B en t negatif, decalage de 150 du bord) ; OUVERTURE
@@ -996,39 +1006,62 @@ def construire(doc):
     # est remplacee par 2 troncons equerres sur les chevetres
     tr_cut = {}
     if TR is not None:
+        # v38 : bord de tremie cote facade = face d'une solive non
+        # coudee ; bord exterieur = face de solive la plus proche
+        # donnant la largeur demandee (EscalierLarg + 2 x 150) ;
+        # l'escalier est CENTRE dans la tremie (marges egales de
+        # part et d'autre des limons)
+        marge_tr = 150.0
+        lar_tr = esc_la + 2.0 * sb + 2.0 * marge_tr
+        faces_s = []
+        for xv in xs:
+            faces_s.append(xv)
+            faces_s.append(xv + sb)
         if cote_e == 2:
             x_riv_in = xs[-1]
             TR["t_in"] = x_riv_in - L
+            cands = [f for f in faces_s
+                     if f <= x_riv_in - lar_tr + 0.5]
+            if cands:
+                x_out = max(cands)
+            else:
+                x_out = min(faces_s)
+                print("Tremie : largeur %d impossible jusqu'au bord"
+                      " oppose, tremie elargie au maximum"
+                      % int(lar_tr))
+            TR["t_out"] = x_out - L
         else:
             x_riv_in = xs[0] + sb
             TR["t_in"] = -sb
-        x_prov = (L + TR["t_out"]) if cote_e == 2 \
-            else (xs[0] - TR["t_out"])
-        if cote_e == 2:
-            cands = [xv for xv in xs if xv + sb <= x_prov + 0.5]
-            x_ch_far = (max(cands) + sb) if cands else x_prov
-        else:
-            cands = [xv for xv in xs if xv >= x_prov - 0.5]
-            x_ch_far = min(cands) if cands else x_prov
-        if not cands:
-            print("Tremie : aucune solive au-dela de la bande,"
-                  " bord de tremie non aligne sur une solive")
-        TR["t_out"] = (x_ch_far - L) if cote_e == 2 \
-            else (xs[0] - x_ch_far)
-        TR["xh"] = sorted((min(x_ch_far, x_riv_in),
-                           max(x_ch_far, x_riv_in)))
+            cands = [f for f in faces_s
+                     if f >= x_riv_in + lar_tr - 0.5]
+            if cands:
+                x_out = min(cands)
+            else:
+                x_out = max(faces_s)
+                print("Tremie : largeur %d impossible jusqu'au bord"
+                      " oppose, tremie elargie au maximum"
+                      % int(lar_tr))
+            TR["t_out"] = xs[0] - x_out
+        TR["xh"] = sorted((x_out, x_riv_in))
+        xh0, xh1 = TR["xh"]
+        span = xh1 - xh0
+        marge = (span - (esc_la + 2.0 * sb)) / 2.0
+        # v38 : vol centre dans la tremie (marges egales)
+        TR["t_l2"] = TR["t_in"] - marge - sb
+        TR["t_l1"] = TR["t_l2"] - esc_la - sb
         TR["u_pa"] = TR["u_head"] - TR["sens"] * (sb + jeu)
         TR["u_ob"] = TR["u_tr"] + TR["sens"] * (sb + jeu)
-        xh0, xh1 = TR["xh"]
         for xv in xs:
             if xv >= xh0 + 1.0 and xv + sb <= xh1 - 1.0:
                 tr_cut[xv] = True
-        print("Tremie : bande u %d..%d, t %d..%d (x %d..%d),"
+        print("Tremie : bande u %d..%d, t %d..%d (x %d..%d, largeur"
+              " %d, vol centre, marge %d de chaque cote),"
               " %d solive(s) coupee(s)"
               % (int(min(TR["u_head"], TR["u_tr"])),
                  int(max(TR["u_head"], TR["u_tr"])),
                  int(TR["t_out"]), int(TR["t_in"]), int(xh0),
-                 int(xh1), len(tr_cut)))
+                 int(xh1), int(span), int(marge), len(tr_cut)))
 
     # baies entre lignes de porteuses + infos equerres
     bays = []
@@ -3284,15 +3317,143 @@ def projeter_vues(doc):
 
 
 def exporter_vues_3d(doc, chemin):
+    # v38 : export R12 ASCII MAISON, incassable : 1 BLOC + 1 INSERT
+    # par piece, geometrie en 3DFACE (tessellation), calque par
+    # type (POTEAU, SOLIVE, EQUERRE, VIS...) -> blocs identifies et
+    # filtrables par calque dans AutoCAD LT ; remplace importDXF
+    # qui produisait des fichiers illisibles sur les formes coupees
+    def type_de(lab):
+        l = lab.lower()
+        for (mot, t) in (("nez de marche", "NEZ_MARCHE"),
+                         ("vis", "VIS"),
+                         ("equerre", "EQUERRE"),
+                         ("solive", "SOLIVE"),
+                         ("porteur", "PORTEUSE"),
+                         ("chevetre", "CHEVETRE"),
+                         ("limon", "LIMON"),
+                         ("marche", "MARCHE"),
+                         ("nez", "NEZ_MARCHE"),
+                         ("bac", "BAC"),
+                         ("dalle", "DALLE"),
+                         ("plinthe", "PLINTHE"),
+                         ("lisse", "LISSE"),
+                         ("coude", "LISSE"),
+                         ("embout", "LISSE"),
+                         ("barreau", "BARRIERE"),
+                         ("sas", "BARRIERE"),
+                         ("barriere", "BARRIERE"),
+                         ("poteau", "POTEAU"),
+                         ("poteau gc", "POTEAU")):
+            if mot in l:
+                return t
+        return "DIVERS"
+
+    def dxf3(nom_ent, couche, pts):
+        s = "0\n%s\n8\n%s\n" % (nom_ent, couche)
+        for k in range(4):
+            p = pts[k] if k < len(pts) else pts[-1]
+            s += "%d\n%.3f\n%d\n%.3f\n%d\n%.3f\n" \
+                 % (10 + k, p[0], 20 + k, p[1], 30 + k, p[2])
+        return s
+
+    blocs = []
+    ins = []
+    types_vus = []
+    n_par = {}
+    n_tri = 0
+    n_fi = 0
+    for o in doc.Objects:
+        try:
+            sh = getattr(o, "Shape", None)
+            if sh is None:
+                continue
+            typ = type_de(o.Label)
+            if typ not in types_vus:
+                types_vus.append(typ)
+            n_par[typ] = n_par.get(typ, 0) + 1
+            bname = "%s_%03d" % (typ, n_par[typ])
+            bb = sh.BoundBox
+            cx = (getattr(bb, "XMin", getattr(bb, "xMin", 0.0))
+                  + getattr(bb, "XMax", getattr(bb, "xMax", 0.0))) / 2.0
+            cy = (getattr(bb, "YMin", getattr(bb, "yMin", 0.0))
+                  + getattr(bb, "YMax", getattr(bb, "yMax", 0.0))) / 2.0
+            cz = (getattr(bb, "ZMin", getattr(bb, "zMin", 0.0))
+                  + getattr(bb, "ZMax", getattr(bb, "zMax", 0.0))) / 2.0
+            corps = ""
+            tris = []
+            try:
+                pts, fac = sh.tessellate(1.0)
+                if len(fac) <= 20000:
+                    tris = [(pts[i], pts[j], pts[k])
+                            for (i, j, k) in fac]
+            except Exception:
+                tris = []
+            if tris:
+                for (a, b, c) in tris:
+                    corps += dxf3("3DFACE", typ,
+                                  ((a.x - cx, a.y - cy, a.z - cz),
+                                   (b.x - cx, b.y - cy, b.z - cz),
+                                   (c.x - cx, c.y - cy, c.z - cz),
+                                   (c.x - cx, c.y - cy, c.z - cz)))
+                n_tri += len(tris)
+            else:
+                # repli filaire : aretes discretisees en LINE
+                for e in sh.Edges:
+                    try:
+                        pv = e.discretize(Deflection=2.0)
+                    except Exception:
+                        try:
+                            pv = [e.Vertexes[0].Point,
+                                  e.Vertexes[-1].Point]
+                        except Exception:
+                            continue
+                    for k in range(len(pv) - 1):
+                        a, b = pv[k], pv[k + 1]
+                        corps += "0\nLINE\n8\n%s\n10\n%.3f\n20\n%.3f\
+\n30\n%.3f\n11\n%.3f\n21\n%.3f\n31\n%.3f\n" \
+                            % (typ, a.x - cx, a.y - cy, a.z - cz,
+                               b.x - cx, b.y - cy, b.z - cz)
+                n_fi += 1
+            blocs.append("0\nBLOCK\n2\n%s\n70\n0\n71\n0\n10\n0.0\
+\n20\n0.0\n30\n0.0\n3\n%s\n" % (bname, bname)
+                         + corps + "0\nENDBLK\n")
+            ins.append("0\nINSERT\n2\n%s\n8\n%s\n10\n%.3f\n20\n%.3f\
+\n30\n%.3f\n41\n1.0\n42\n1.0\n43\n1.0"
+                       % (bname, typ, cx, cy, cz))
+        except Exception:
+            continue
+    couches = [("CONTINU", 7)] + \
+        [(t, 1 + (i * 3) % 254) for i, t in enumerate(types_vus)]
+    out = ["0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1",
+           "AC1009", "0", "ENDSEC", "0", "SECTION", "2", "TABLES",
+           "0", "TABLE", "2", "LAYER", "70", str(len(couches))]
+    for (nom_c, coul) in couches:
+        out += ["0", "LAYER", "2", nom_c, "70", "0", "62",
+                str(coul), "6", "CONTINUUS"]
+    out += ["0", "ENDTAB", "0", "ENDSEC"]
+    if blocs:
+        out += ["0", "SECTION", "2", "BLOCKS"]
+        out += "\n".join(blocs).split("\n")
+        out += ["0", "ENDSEC"]
+    out += ["0", "SECTION", "2", "ENTITIES"]
+    out += "\n".join(ins).split("\n") if ins else []
+    out += ["0", "ENDSEC", "0", "EOF"]
     try:
-        import importDXF
-        objs = [o for o in doc.Objects
-                if getattr(o, "Shape", None) is not None]
-        importDXF.export(objs, chemin)
-        print("Vues 3D DXF : %d objets -> %s" % (len(objs), chemin))
+        f = open(chemin, "w")
     except Exception:
-        print("Vues 3D DXF : module importDXF indisponible, export"
-              " ignore (le DXF 4 vues reste genere)")
+        base, ext = os.path.splitext(chemin)
+        ancien = os.path.basename(chemin)
+        chemin = base + "_nouveau" + ext
+        f = open(chemin, "w")
+        print("ATTENTION : %s bloque (ouvert dans AutoCAD ou un"
+              " lecteur DXF ?) -> ecriture dans %s"
+              % (ancien, os.path.basename(chemin)))
+    f.write("\n".join(out) + "\n")
+    f.close()
+    print("Vues 3D DXF : %d blocs (1 par piece), %d facettes,"
+          " %d filaires, calques : %s -> %s"
+          % (len(blocs), n_tri, n_fi, ", ".join(types_vus),
+             chemin))
 
 
 # ---------------------------------------------------------------------
