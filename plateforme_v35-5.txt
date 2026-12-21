@@ -11,9 +11,11 @@
 #     (4 vis M12 x30 par limon), nez de marche sur le bord du
 #     palier, bord du palier cote vol ENTIerEMENT OUVERT dans le
 #     garde-corps du palier, bord exterieur du palier PLEIN,
-#     ouverture du GC plateforme etendue sur tout le vol, sens
-#     du vol automatique (+u sinon -u)), C (3) = en tremie
-#     (prevu en v37)
+#     ESCALIER DECALE DE 150 MM du bord de la plateforme
+#     (passage de la main le long de la main courante de la
+#     rampe) et GARDE-CORPS PLATEFORME CONTINUE le long du vol
+#     jusqu'au palier, sens du vol automatique (+u sinon -u)),
+#     C (3) = en tremie (prevu en v37)
 #   - v36 : CLE Palier (Palier;0 ou 1, DEFAUT 1) : Palier;0 =
 #     escalier SANS palier -> arrivee DIRECTE sur la plateforme
 #     (plus de porteur/poteaux/platines/solives/equerres/bac/
@@ -1694,7 +1696,13 @@ def construire(doc):
                       " tout")
                 sens_v = 1.0
             u_head = u1p if sens_v > 0 else u0p
-            t_l1 = 0.0
+            # v36-1 : l'escalier est DECALE de 150 mm du bord de la
+            # plateforme : passage de la main le long de la main
+            # courante de la rampe, et le garde-corps de la
+            # plateforme peut CONTINUER le long du vol jusqu'au
+            # palier (poteaux a t 0..40 et tubes a t=56, hors du
+            # vol qui commence a t = 150)
+            t_l1 = 150.0
             t_l2 = t_l1 + sb + esc_la
             # marches k = 1..n_m-1 : CAILLEBOTIS, le nez de la
             # derniere marche est sur le bord du palier, le vol
@@ -1717,17 +1725,19 @@ def construire(doc):
             # nez de marche en tete (sur le bord du palier) :
             # tole pliee (patte horizontale sur le plancher +
             # patte verticale) qui cache le chant du bac acier
-            # et de la dalle
+            # et de la dalle (longueur limitee au bord du palier
+            # si le vol depasse en t)
+            t_nez2 = min(t_l2, pal_la)
             xn0, yn0, xn1, yn1 = rect_cote(cote_e,
                                            u_head - sens_v * 60.0,
                                            t_l1 + sb,
-                                           u_head, t_l2)
+                                           u_head, t_nez2)
             p_hn = Part.makeBox(xn1 - xn0, yn1 - yn0, 3.0,
                                 App.Vector(xn0, yn0, zf))
             xv0n, yv0n, xv1n, yv1n = rect_cote(cote_e, u_head,
                                                t_l1 + sb,
                                                u_head + sens_v * 3.0,
-                                               t_l2)
+                                               t_nez2)
             p_vn = Part.makeBox(xv1n - xv0n, yv1n - yv0n, 45.0,
                                 App.Vector(xv0n, yv0n, zf - 45.0))
             enregistrer(doc, "Nez de marche",
@@ -2137,22 +2147,13 @@ def construire(doc):
             ouvr[c] = []
         bw_esc = snap50(max(P["BarriereLarg"],
                             P["EscalierLarg"] + 200.0))
-        if type_e == 1:
+        # v36-1 : type B : ouverture du palier SEULE (comme type
+        # A) : le garde-corps de la plateforme CONTINUE le long du
+        # vol jusqu'au palier (l'escalier est decale de 150 mm,
+        # les poteaux t 0..40 et tubes t=56 passent hors du vol)
+        if type_e in (1, 2):
             ouvr[cote_e].append((u_esc - bw_esc / 2.0,
                                  u_esc + bw_esc / 2.0))
-            if int(P["BarriereEcluse"]) != 1:
-                print("Barriere : tete d'escalier NON protegee"
-                      " (BarriereEcluse=0)")
-        elif type_e == 2:
-            # v36 type B : ouverture du palier + TOUT LE VOL le
-            # long de la facade (les poteaux, tubes et plinthes
-            # du garde-corps plateforme ne doivent pas traverser
-            # l'escalier applique)
-            u_ouv_a = min(u_esc - bw_esc / 2.0, u_head,
-                          u_head + sens_v * (emprise + 250.0))
-            u_ouv_b = max(u_esc + bw_esc / 2.0, u_head,
-                          u_head + sens_v * (emprise + 250.0))
-            ouvr[cote_e].append((u_ouv_a, u_ouv_b))
             if int(P["BarriereEcluse"]) != 1:
                 print("Barriere : tete d'escalier NON protegee"
                       " (BarriereEcluse=0)")
