@@ -14,8 +14,11 @@
 #     ESCALIER DECALE DE 150 MM du bord de la plateforme
 #     (passage de la main le long de la main courante de la
 #     rampe) et GARDE-CORPS PLATEFORME CONTINUE le long du vol
-#     jusqu'au palier, sens du vol automatique (+u sinon -u)),
-#     C (3) = en tremie (prevu en v37)
+#     jusqu'au palier, sens du vol automatique (+u sinon -u) ou
+#     FORCE par la CLE EscalierSens (0 ou absent = automatique,
+#     1 ou G = a GAUCHE en sortant de la plateforme face a
+#     l'exterieur, 2 ou D = a DROITE)), C (3) = en tremie
+#     (prevu en v37)
 #   - v36 : CLE Palier (Palier;0 ou 1, DEFAUT 1) : Palier;0 =
 #     escalier SANS palier -> arrivee DIRECTE sur la plateforme
 #     (plus de porteur/poteaux/platines/solives/equerres/bac/
@@ -410,6 +413,7 @@ P = {
     "EscalierType":      0.0,
     "EscalierCote":      3.0,
     "EscalierPos":       0.0,
+    "EscalierSens":      0.0,
     "EscalierLarg":    800.0,
     "EscalierGiron":   250.0,
     "EscalierMarcheHaut": 205.0,
@@ -513,6 +517,12 @@ def lire_params(chemin):
                 ve = champs[1].strip().strip('"').upper()
                 if ve in ("A", "B", "C"):
                     P["EscalierType"] = 1.0 + "ABC".index(ve)
+                    trouve = True
+            # v36-2 : EscalierSens accepte aussi les lettres G/D
+            if cle == normaliser("EscalierSens"):
+                vs = champs[1].strip().strip('"').upper()
+                if vs in ("G", "D"):
+                    P["EscalierSens"] = 1.0 if vs == "G" else 2.0
                     trouve = True
             if not trouve:
                 for k in P:
@@ -1685,16 +1695,40 @@ def construire(doc):
             # rive du palier (4 vis M12 x30 par limon) ; le sens
             # du vol est automatique (+u si la place suffit,
             # sinon -u)
-            sens_v = 1.0
-            if u1p + emprise + 250.0 <= ulen_e - 50.0:
+            # v36-2 : CHOIX DU SENS de descente (EscalierSens) :
+            # 0 ou absent = AUTOMATIQUE (+u si la place suffit,
+            # sinon -u) ; 1 ou G = a GAUCHE en sortant de la
+            # plateforme (face a l'exterieur), 2 ou D = a DROITE ;
+            # gauche = +u pour les cotes 2 et 3, -u pour 1 et 4
+            sn_g = 1.0 if cote_e in (2, 3) else -1.0
+            ch_s = int(P["EscalierSens"])
+            sens_v = 0.0
+            if ch_s == 1:
+                sens_v = sn_g
+            elif ch_s == 2:
+                sens_v = -sn_g
+            if sens_v == 0.0:
                 sens_v = 1.0
-            elif u0p - emprise - 250.0 >= 50.0:
-                sens_v = -1.0
+                if u1p + emprise + 250.0 <= ulen_e - 50.0:
+                    sens_v = 1.0
+                elif u0p - emprise - 250.0 >= 50.0:
+                    sens_v = -1.0
+                else:
+                    print("Escalier type B : place insuffisante"
+                          " le long de la facade, vol vers +u"
+                          " malgre tout")
+                    sens_v = 1.0
             else:
-                print("Escalier type B : place insuffisante le"
-                      " long de la facade, vol vers +u malgre"
-                      " tout")
-                sens_v = 1.0
+                u_out = (u1p + emprise + 250.0 if sens_v > 0.0
+                         else u0p - emprise - 250.0)
+                if u_out > ulen_e - 50.0 or u_out < 50.0:
+                    print("Escalier type B : sens FORCE"
+                          " (EscalierSens) mais place"
+                          " insuffisante, le vol depasse du"
+                          " cote")
+            print("Escalier type B : descente vers la %s (u %s)"
+                  % ("GAUCHE" if sens_v == sn_g else "DROITE",
+                     "+u" if sens_v > 0 else "-u"))
             u_head = u1p if sens_v > 0 else u0p
             # v36-1 : l'escalier est DECALE de 150 mm du bord de la
             # plateforme : passage de la main le long de la main

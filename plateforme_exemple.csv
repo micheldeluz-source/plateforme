@@ -24,6 +24,9 @@ BarriereHaut;1100
 # EscalierType : A (ou 1) = vol perpendiculaire a la facade avec palier
 #   B (ou 2) = vol applique le long de la facade avec le meme palier
 #   C (ou 3) = en tremie (prevu v37)
+# EscalierSens (type B) : 0 ou absent = automatique,
+#   1 ou G = a GAUCHE en sortant de la plateforme,
+#   2 ou D = a DROITE
 EscalierType;1
 EscalierCote;3
 EscalierLarg;800
