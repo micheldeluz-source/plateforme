@@ -1,6 +1,14 @@
 # -*- coding: utf-8 -*-
 # =====================================================================
-# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v35-7
+# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v35-8
+#   - v35-8 : OUVERTURE DES C VERS L'EXTERIEUR : la toile (web)
+#     du porteur du palier passe cote INTERIEUR (flip selon la
+#     cote : cotes 2 et 4) ; la DERNIERE solive de la plateforme
+#     (rive x=L) et la solive de rive u1p du palier ouvrent
+#     vers l'exterieur ; platine haute du palier en applique
+#     INTERIEUR (construction generique en repere cote), poteau
+#     colle a la face interieure de la toile, equerres
+#     adaptees (patte 300 sur la toile, miroir)
 #   - v35-7 : GARDE-CORPS DU PALIER aux memes regles que la
 #     plateforme (2 vis M12 x120 par poteau + PLINTHE tole pliee
 #     interrompue devant la tete d'escalier) ; fin des MORCEAUX DE
@@ -550,12 +558,19 @@ def profil_c_y(doc, x0, y0, x1, y1, z0, flip=False, coul=None, nom="Porteur"):
     return enregistrer(doc, nom, Part.makeCompound([b1, b2, b3]), coul)
 
 
-def profil_c_x(doc, x0, y0, x1, y1, z0, coul=None, nom="Solive"):
-    # C le long de Y, bande x0..x1, toile (web) cote +X,
-    # bouche ouverte vers x0
+def profil_c_x(doc, x0, y0, x1, y1, z0, flip=False, coul=None,
+               nom="Solive"):
+    # C le long de Y, bande x0..x1 ; flip = False : toile (web)
+    # cote +X, bouche ouverte vers x0 ; flip = True : web cote
+    # x0 (bouche ouverte vers x1)
     sh = P["SoliveHaut"]
     t = P["Epaisseur"]
-    b1 = Part.makeBox(t, y1 - y0, sh, App.Vector(x1 - t, y0, z0))
+    if flip:
+        xw0, xw1 = x0, x0 + t
+    else:
+        xw0, xw1 = x1 - t, x1
+    b1 = Part.makeBox(xw1 - xw0, y1 - y0, sh,
+                      App.Vector(xw0, y0, z0))
     b2 = Part.makeBox(x1 - x0, y1 - y0, t, App.Vector(x0, y0, z0))
     b3 = Part.makeBox(x1 - x0, y1 - y0, t, App.Vector(x0, y0, z0 + sh - t))
     return enregistrer(doc, nom, Part.makeCompound([b1, b2, b3]), coul)
@@ -797,23 +812,46 @@ def construire(doc):
         bays.append((blo, bhi, lignes[k]["eq_up"],
                      lignes[k + 1]["eq_dn"]))
 
-    def faire_equerre(xv, p1a, p1b, p2a, p2b, z0e, z1e):
+    def faire_equerre(xv, p1a, p1b, p2a, p2b, z0e, z1e,
+                      flip_w=False):
         ya1, yb1 = min(p1a, p1b), max(p1a, p1b)
         ya2, yb2 = min(p2a, p2b), max(p2a, p2b)
-        b1 = Part.makeBox(3.0, yb1 - ya1, z1e - z0e,
-                          App.Vector(xv + sb, ya1, z0e))
-        b2 = Part.makeBox(sb, yb2 - ya2, z1e - z0e,
-                          App.Vector(xv + 3.0, ya2, z0e))
+        # v35-8 : si la toile de la solive est cote -X (derniere
+        # solive de rive ouverte vers l'exterieur), la patte 300
+        # et ses 4 vis passent de l'autre cote
+        if flip_w:
+            b1 = Part.makeBox(3.0, yb1 - ya1, z1e - z0e,
+                              App.Vector(xv - 3.0, ya1, z0e))
+            b2 = Part.makeBox(sb, yb2 - ya2, z1e - z0e,
+                              App.Vector(xv - 3.0, ya2, z0e))
+        else:
+            b1 = Part.makeBox(3.0, yb1 - ya1, z1e - z0e,
+                              App.Vector(xv + sb, ya1, z0e))
+            b2 = Part.makeBox(sb, yb2 - ya2, z1e - z0e,
+                              App.Vector(xv + 3.0, ya2, z0e))
         enregistrer(doc, "Equerre", Part.makeCompound([b1, b2]),
                     (0.75, 0.45, 0.15))
-        CTX["equerres"].append((xv + 3.0, min(ya1, ya2),
-                                xv + sb + 3.0, max(yb1, yb2)))
+        if flip_w:
+            CTX["equerres"].append((xv - 3.0, min(ya1, ya2),
+                                    xv + sb - 3.0,
+                                    max(yb1, yb2)))
+        else:
+            CTX["equerres"].append((xv + 3.0, min(ya1, ya2),
+                                    xv + sb + 3.0,
+                                    max(yb1, yb2)))
         enregistrer_nom("Equerre tole pliee L 60x300 h280")
         # 4 vis M12 patte 300 (patte + toile de solive)
         for k in range(4):
             yv = ya1 + (k + 0.5) * (yb1 - ya1) / 4.0
-            faire_vis(doc, App.Vector(xv + sb + 3.0, yv, z_haut - 150.0),
-                      App.Vector(-1, 0, 0), 8.0)
+            if flip_w:
+                faire_vis(doc, App.Vector(xv - 3.0, yv,
+                                          z_haut - 150.0),
+                          App.Vector(1, 0, 0), 8.0)
+            else:
+                faire_vis(doc,
+                          App.Vector(xv + sb + 3.0, yv,
+                                     z_haut - 150.0),
+                          App.Vector(-1, 0, 0), 8.0)
             enregistrer_nom("Vis M12 x8")
         # 2 vis M12 patte 60 (entreaxe 200, vers toile obstacle)
         d = 1.0 if p1b > p1a else -1.0
@@ -828,8 +866,13 @@ def construire(doc):
         ya = blo + jeu
         seg = arrondi_inf(bhi - jeu - ya, M_FAB)
         yb = ya + seg
-        for xv in xs:
-            obj = profil_c_x(doc, xv, ya, xv + sb, yb, z_struct)
+        for i_xv, xv in enumerate(xs):
+            # v35-8 : la DERNIERE solive (rive x=L) ouvre vers
+            # l'exterieur -> toile cote interieur (flip) ; la
+            # premiere (rive x=0) ouvre deja vers l'exterieur
+            flip_x = (i_xv == len(xs) - 1)
+            obj = profil_c_x(doc, xv, ya, xv + sb, yb, z_struct,
+                             flip_x)
             CTX["solives"].append((xv, ya, xv + sb, yb))
             enregistrer_nom("Solive C 60x300 l=%d" % int(seg))
             n_seg += 1
@@ -864,7 +907,8 @@ def construire(doc):
                         pres_platine = True
                 l_vis2 = 17.0 if pres_platine else 9.0
                 faire_equerre(xv, p1a, p1b, p2a, p2b,
-                              z_haut - 283.0, z_haut - 3.0)
+                              z_haut - 283.0, z_haut - 3.0,
+                              flip_x)
                 n_eq += 1
     print("Solives : %d segments (l=%d), %d equerres"
           % (n_seg, int(seg), n_eq))
@@ -1087,19 +1131,26 @@ def construire(doc):
         # 3 cotes exposes
         z0p = z_struct
         t_por = pal_la - sb
+        # v35-8 : OUVERTURE DU C VERS L'EXTERIEUR : la toile (web)
+        # du porteur du palier passe cote INTERIEUR ; pour les
+        # cotes 2 et 4 la face exterieure est du cote +t (le
+        # profil doit donc etre flippé), pour les cotes 1 et 3
+        # l'orientation d'origine est deja correcte
+        flip_pot = (cote_e in (2, 4))
 
         def poutre_pal(ua, ta, ub, tb, flip, nom):
             x0, y0, x1, y1 = rect_cote(cote_e, ua, ta, ub, tb)
             if (x1 - x0) >= (y1 - y0):
                 return profil_c_y(doc, x0, y0, x1, y1, z0p, flip,
                                   nom=nom)
-            return profil_c_x(doc, x0, y0, x1, y1, z0p, nom=nom)
+            return profil_c_x(doc, x0, y0, x1, y1, z0p, flip,
+                              nom=nom)
 
         # porteur du palier (le long du bord exterieur)
         # v35-5 : trous D50 pas 100 dans la toile (comme les
         # porteuses de la plateforme), decoupe booleenne
         r_por = rect_cote(cote_e, u0p, t_por, u1p, pal_la)
-        obj_por = poutre_pal(u0p, t_por, u1p, pal_la, False,
+        obj_por = poutre_pal(u0p, t_por, u1p, pal_la, flip_pot,
                              "Porteur palier")
         enregistrer_nom("Porteur C 60x300 l=%d" % int(pal_lg))
         CTX["esc_top"].append(("R",) + r_por)
@@ -1139,17 +1190,19 @@ def construire(doc):
 
         percer_pal(obj_por, r_por, CTX["perc_port"])
         # 2 poteaux aux coins exterieurs + platines sol
-        # v35-6 : meme regle que la plateforme : poteaux en retrait
-        # de d0 (demi-platine haute arrondie au module) des bouts du
-        # porteur -> la platine haute 600 ne depasse plus du
-        # porteur ; platine sol affleurant le bord exterieur
+        # v35-6 + v35-8 : meme regle que la plateforme : poteaux
+        # en retrait de d0 (demi-platine haute arrondie au module)
+        # des bouts du porteur -> la platine haute 600 ne depasse
+        # plus du porteur ; le TUBE est colle a la face interieure
+        # de la toile du porteur (la platine haute est en applique
+        # interieur), la platine sol reste sous le tube
         d0p = arrondi_sup(phl / 2.0, M_FAB)
         if u1p - d0p < u0p + d0p:
             uus_pot = [(u0p + u1p) / 2.0]
         else:
             uus_pot = [u0p + d0p, u1p - d0p]
         for uu in uus_pot:
-            cc = pt_cote(cote_e, uu, pal_la - 100.0, 0.0)
+            cc = pt_cote(cote_e, uu, t_por - 48.0, 0.0)
             tube = Part.makeBox(pw, pw, z0p - 8.0,
                                 App.Vector(cc.x - pw / 2.0,
                                            cc.y - pw / 2.0, 8.0))
@@ -1162,34 +1215,26 @@ def construire(doc):
                                          cc.y - psl / 2.0, 0.0))
             enregistrer(doc, "Platine sol", ps, (0.4, 0.4, 0.45))
             enregistrer_nom("Platine sol 200x200 ep8")
-            # v35-5 : platine haute en applique sur la toile du
-            # porteur du palier + 4 vis M12 x30 en carre (meme
-            # fixation que les poteaux de la plateforme) ; la
-            # toile est du cote +X (porteur le long de Y) ou +Y
-            # (porteur le long de X) du rectangle du porteur
-            if (r_por[2] - r_por[0]) < (r_por[3] - r_por[1]):
-                plh_p = Part.makeBox(
-                    8.0, phl, phh,
-                    App.Vector(r_por[2] - 11.0, uu - phl / 2.0,
-                               z_haut - phh))
-                dir_v = App.Vector(1, 0, 0)
-            else:
-                plh_p = Part.makeBox(
-                    phl, 8.0, phh,
-                    App.Vector(uu - phl / 2.0, r_por[3] - 11.0,
-                               z_haut - phh))
-                dir_v = App.Vector(0, 1, 0)
+            # v35-5 + v35-8 : platine haute en applique sur la
+            # face INTERIEURE de la toile du porteur du palier +
+            # 4 vis M12 x30 en carre ; construction generique dans
+            # le repere du cote (valable pour les 4 cotes et le
+            # flip du porteur)
+            _, t3pt = axes_cote(cote_e)
+            plh_r = rect_cote(cote_e, uu - phl / 2.0, t_por - 8.0,
+                              uu + phl / 2.0, t_por)
+            plh_p = Part.makeBox(
+                plh_r[2] - plh_r[0], plh_r[3] - plh_r[1], phh,
+                App.Vector(plh_r[0], plh_r[1], z_haut - phh))
             enregistrer(doc, "Platine haute", plh_p,
                         (0.4, 0.4, 0.45))
             enregistrer_nom("Platine haute %dx%d ep8"
                             % (int(phl), int(phh)))
             for uv in (uu - 75.0, uu + 75.0):
                 for zv in (z_haut - phh + 75.0, z_haut - 75.0):
-                    if (r_por[2] - r_por[0]) < (r_por[3] - r_por[1]):
-                        p_vis = App.Vector(r_por[2] - 11.0, uv, zv)
-                    else:
-                        p_vis = App.Vector(uv, r_por[3] - 11.0, zv)
-                    faire_vis(doc, p_vis, dir_v, 30.0)
+                    faire_vis(doc,
+                              pt_cote(cote_e, uv, t_por - 8.0, zv),
+                              t3pt, 30.0)
                     enregistrer_nom("Vis M12 x30")
         # v35-5 : plancher du palier = BAC ACIER NERVURE + DALLES
         # agglo (meme principe que la plateforme, la tole ep3 est
@@ -1275,21 +1320,29 @@ def construire(doc):
         z_eq1 = z_haut - 3.0
         u3eq, t3eq = axes_cote(cote_e)
 
-        def equerre_pal(u_s, t_bout, sens):
+        def equerre_pal(u_s, t_bout, sens, flip_w=False):
             # v35-3 : equerre du palier construite dans le repere
             # du cote (valable pour les 4 cotes) : patte 300 le
-            # long de la toile de la solive palier (toile cote
-            # u_s+sb), patte 60 en travers au bout ; sens = +1
-            # vers t croissant (cote plateforme), -1 vers t
-            # decroissant (cote porteur du palier)
+            # long de la toile de la solive palier, patte 60 en
+            # travers au bout ; sens = +1 vers t croissant (cote
+            # plateforme), -1 vers t decroissant (cote porteur du
+            # palier) ; v35-8 : flip_w = toile de la solive cote
+            # -u (solive de rive u1p ouverte vers l'exterieur),
+            # la patte 300 et ses 4 vis passent de l'autre cote
             ta1 = t_bout + 3.0 * sens
             tb1 = t_bout + 303.0 * sens
             ta2 = t_bout - 3.0 * sens
             tb2 = t_bout
-            r1 = rect_cote(cote_e, u_s + sb, min(ta1, tb1),
-                           u_s + sb + 3.0, max(ta1, tb1))
-            r2 = rect_cote(cote_e, u_s + 3.0, min(ta2, tb2),
-                           u_s + sb + 3.0, max(ta2, tb2))
+            if flip_w:
+                r1 = rect_cote(cote_e, u_s - 3.0, min(ta1, tb1),
+                               u_s, max(ta1, tb1))
+                r2 = rect_cote(cote_e, u_s - 3.0, min(ta2, tb2),
+                               u_s + sb - 3.0, max(ta2, tb2))
+            else:
+                r1 = rect_cote(cote_e, u_s + sb, min(ta1, tb1),
+                               u_s + sb + 3.0, max(ta1, tb1))
+                r2 = rect_cote(cote_e, u_s + 3.0, min(ta2, tb2),
+                               u_s + sb + 3.0, max(ta2, tb2))
             b1 = Part.makeBox(r1[2] - r1[0], r1[3] - r1[1],
                               z_eq1 - z_eq0,
                               App.Vector(r1[0], r1[1], z_eq0))
@@ -1305,10 +1358,16 @@ def construire(doc):
                  max(r1[3], r2[3])))
             for k in range(4):
                 tv = min(ta1, tb1) + (k + 0.5) * 300.0 / 4.0
-                faire_vis(doc,
-                          pt_cote(cote_e, u_s + sb + 3.0, tv,
-                                  z_haut - 150.0),
-                          u3eq * -1.0, 8.0)
+                if flip_w:
+                    faire_vis(doc,
+                              pt_cote(cote_e, u_s - 3.0, tv,
+                                      z_haut - 150.0),
+                              u3eq, 8.0)
+                else:
+                    faire_vis(doc,
+                              pt_cote(cote_e, u_s + sb + 3.0, tv,
+                                      z_haut - 150.0),
+                              u3eq * -1.0, 8.0)
                 enregistrer_nom("Vis M12 x8")
             for zv in (z_haut - 250.0, z_haut - 50.0):
                 faire_vis(doc,
@@ -1318,9 +1377,13 @@ def construire(doc):
                 enregistrer_nom("Vis M12 x9")
 
         for u_sol in us_sol:
+            # v35-8 : la solive de rive u1p OUVRE VERS L'EXTERIEUR
+            # (toile cote interieur, flip) ; les autres gardent
+            # la toile cote +u
+            flip_s = (u_sol + sb >= u1p - 0.5)
             r_s = rect_cote(cote_e, u_sol, 0.0, u_sol + sb, t_out)
-            obj_s = poutre_pal(u_sol, 0.0, u_sol + sb, t_out, False,
-                               "Solive palier")
+            obj_s = poutre_pal(u_sol, 0.0, u_sol + sb, t_out,
+                               flip_s, "Solive palier")
             # v35-5 : trous D50 pas 100 dans la toile (solives
             # identiques a celles de la plateforme)
             percer_pal(obj_s, r_s, CTX["perc_sol"])
@@ -1328,9 +1391,9 @@ def construire(doc):
                             % int(arrondi_inf(t_out)))
             CTX["esc_top"].append(("R",) + r_s)
             # equerre cote plateforme (bout de solive en t = 0)
-            equerre_pal(u_sol, 0.0, 1.0)
+            equerre_pal(u_sol, 0.0, 1.0, flip_s)
             # equerre cote porteur du palier (bout en t = t_out)
-            equerre_pal(u_sol, t_out, -1.0)
+            equerre_pal(u_sol, t_out, -1.0, flip_s)
         print("Escalier : palier longitudinal %d x %d accroche par"
               " equerres, 2 poteaux"
               % (int(pal_lg), int(pal_la)))
