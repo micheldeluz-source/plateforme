@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
 # =====================================================================
-# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v35-9
+# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v35-10
+#   - v35-10 : PLATINE HAUTE : largeur PAR DEFAUT 450 (au lieu
+#     de 600, meme valeur que plateforme_exemple.csv) -> plus de
+#     chevauchement des 2 platines hautes du palier (sur un
+#     palier de 1000 : platines 2025..2475 et 2525..2975)
 #   - v35-9 : LIMONS : 3e PAN COUPE en tete (plan HORIZONTAL a
 #     fleur du plancher fini) -> le point le plus haut du limon
 #     arrive exactement a l'arete face porteur / niveau plancher
@@ -344,7 +348,7 @@ P = {
     "Epaisseur":        3.0,
     "PlatineEp":        8.0,
     "PlatineSolLarg": 200.0,
-    "PlatineHautLg":  600.0,
+    "PlatineHautLg":  450.0,
     "PlatineHautHt":  300.0,
     "EquerreLg":       280.0,
     "VisDiam":         12.0,
@@ -1204,7 +1208,7 @@ def construire(doc):
         # 2 poteaux aux coins exterieurs + platines sol
         # v35-6 + v35-8 : meme regle que la plateforme : poteaux
         # en retrait de d0 (demi-platine haute arrondie au module)
-        # des bouts du porteur -> la platine haute 600 ne depasse
+        # des bouts du porteur -> la platine haute ne depasse
         # plus du porteur ; le TUBE est colle a la face interieure
         # de la toile du porteur (la platine haute est en applique
         # interieur), la platine sol reste sous le tube
