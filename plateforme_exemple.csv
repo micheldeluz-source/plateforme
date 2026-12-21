@@ -26,9 +26,15 @@ BarriereHaut;1100
 #   C (ou 3) = en tremie : vol sous le plancher le long de la facade,
 #     ouverture dans le bac acier et les dalles, solives coupees et
 #     reprises par 2 chevetres, garde-corps de tremie (cotes 1 et 2)
+#     ATTENTION : type C UNIQUEMENT avec EscalierCote;1 ou ;2
+#     (solives paralleles a la facade) ; en cote 3 ou 4 l'escalier
+#     est ignore
 # EscalierSens (types B et C) : 0 ou absent = automatique,
 #   1 ou G = a GAUCHE en sortant de la plateforme,
 #   2 ou D = a DROITE
+# EscalierPos : position de la tete du vol le long du cote ; en
+#   type C, la placer ENTRE les lignes de porteurs (ex. ici avec
+#   Porteuses;3, porteur milieu a y=6400 : EscalierPos;2900)
 # TremieEchappee (type C) : hauteur libre au-dessus du vol sous le
 #   plancher, definit la longueur de la tremie (defaut 2000)
 EscalierType;1
