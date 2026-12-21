@@ -23,15 +23,20 @@ BarriereLarg;1300
 BarriereHaut;1100
 # EscalierType : A (ou 1) = vol perpendiculaire a la facade avec palier
 #   B (ou 2) = vol applique le long de la facade avec le meme palier
-#   C (ou 3) = en tremie (prevu v37)
-# EscalierSens (type B) : 0 ou absent = automatique,
+#   C (ou 3) = en tremie : vol sous le plancher le long de la facade,
+#     ouverture dans le bac acier et les dalles, solives coupees et
+#     reprises par 2 chevetres, garde-corps de tremie (cotes 1 et 2)
+# EscalierSens (types B et C) : 0 ou absent = automatique,
 #   1 ou G = a GAUCHE en sortant de la plateforme,
 #   2 ou D = a DROITE
+# TremieEchappee (type C) : hauteur libre au-dessus du vol sous le
+#   plancher, definit la longueur de la tremie (defaut 2000)
 EscalierType;1
 EscalierCote;3
 EscalierLarg;800
 EscalierGiron;250
 EscalierMarcheHaut;205
+TremieEchappee;2000
 PalierLg;2000
 PalierLarg;1200
 Palier;1

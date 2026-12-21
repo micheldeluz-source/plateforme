@@ -1,6 +1,24 @@
 # -*- coding: utf-8 -*-
 # =====================================================================
-# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v36
+# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v37
+#   - v37 : TYPE C (EN TREMIE) : le vol descend SOUS le plancher,
+#     le long de la facade a l'INTERIEUR de la plateforme (miroir
+#     du type B en t negatif, decalage de 150 du bord) ; OUVERTURE
+#     (tremie) dans le bac acier et les dalles, bord du trou
+#     aligne sur la face de la 1re solive non coupee ; SOLIVES
+#     traversees coupees en 2 troncons equerres sur 2 CHEVETRES
+#     C 60x300 (aux 2 bords en u du trou, courant en t de la
+#     solive de rive a la 1re solive non coupee) ; tetes de
+#     limons coupees a fleur du bord du trou et fixees dans le
+#     chevetre de tete (4 vis M12 x30 par limon dans les
+#     campagnes) ; GARDE-CORPS DE LA TREMIE (3 cotes, tete
+#     ouverte) : poteaux 40x40 en applique dans le trou, 2
+#     lisses D30 par cote, plinthe ; garde-corps peripherique
+#     SANS ouverture (debouche a l'interieur) ; NOUVELLE CLE
+#     TremieEchappee (2000 par defaut) = hauteur libre au-dessus
+#     du vol, definit la longueur de la tremie ; cotes gerees 1
+#     et 2 (solives paralleles a la facade) ; cle Palier sans
+#     effet (vol direct sans palier)
 #   - v36 type B : CLE EscalierType accepte A/B/C (ou 1/2/3) :
 #     A (1) = vol PERPENDICULAIRE a la facade avec palier
 #     (comportement v35, defaut), B (2) = vol APPLIQUE LE LONG
@@ -18,7 +36,7 @@
 #     FORCE par la CLE EscalierSens (0 ou absent = automatique,
 #     1 ou G = a GAUCHE en sortant de la plateforme face a
 #     l'exterieur, 2 ou D = a DROITE)), C (3) = en tremie
-#     (prevu en v37)
+#     (voir v37)
 #   - v36 : CLE Palier (Palier;0 ou 1, DEFAUT 1) : Palier;0 =
 #     escalier SANS palier -> arrivee DIRECTE sur la plateforme
 #     (plus de porteur/poteaux/platines/solives/equerres/bac/
@@ -417,6 +435,7 @@ P = {
     "EscalierLarg":    800.0,
     "EscalierGiron":   250.0,
     "EscalierMarcheHaut": 205.0,
+    "TremieEchappee":  2000.0,
     "PalierLg":       2000.0,
     "PalierLarg":     1200.0,
     "Palier":            1.0,
@@ -587,6 +606,7 @@ CTX = {
     "gc_face": [], "gc_droite": [],
     "bar_top": [], "bar_coul": None,
     "esc_top": [], "esc_face": [], "esc_droite": [],
+    "chevetres": [], "tremie": None,
 }
 
 
@@ -840,6 +860,105 @@ def construire(doc):
                                       App.Vector(0, 1, 0), 30.0)
                         enregistrer_nom("Vis M12 x30")
 
+    # ---- v37 : geometrie de la tremie (escalier type C) ------------
+    # calculee AVANT la grille des solives : la tremie coupe les
+    # solives, le bac acier et les dalles ; tous les parametres
+    # (cote, position, sens, niveaux) sont connus a ce stade
+    TR = None
+    if int(P["EscalierType"]) == 3:
+        cote_e = int(P["EscalierCote"])
+        if cote_e not in (1, 2):
+            print("Escalier type C : prevu pour les cotes 1 et 2"
+                  " (solives paralleles a la facade) ; cote %d non"
+                  " gere, escalier ignore" % cote_e)
+        else:
+            giron = P["EscalierGiron"]
+            h_dem = P["EscalierMarcheHaut"]
+            esc_la = P["EscalierLarg"]
+            n_m = int(math.ceil(zf / h_dem))
+            h_m = zf / float(n_m)
+            emprise = (n_m - 1) * giron
+            ulen_e = W if cote_e in (1, 2) else L
+            u_esc = P["EscalierPos"]
+            if u_esc <= 0.0:
+                u_esc = snap50(ulen_e / 2.0)
+            u_esc = min(max(u_esc, 250.0), ulen_e - 250.0)
+            # v37 : longueur de tremie necessaire pour l'echappee
+            # (hauteur libre au-dessus du vol) : au nez de marche
+            # en position u, libre vertical = zf - z_nez(u), d'ou
+            # L_tr = (Echappee - h_m) * giron / h_m
+            ech = P["TremieEchappee"]
+            L_tr = (ech - h_m) * giron / h_m
+            if L_tr > emprise:
+                print("Escalier type C : echappee %d > hauteur"
+                      " disponible au-dessus du vol, longueur de"
+                      " tremie limitee a l'emprise" % int(ech))
+                L_tr = float(emprise)
+            L_tr = arrondi_sup(L_tr, M_FAB)
+            # v36-2 : choix du sens de descente (EscalierSens) :
+            # 0 ou absent = automatique (+u si la place suffit,
+            # sinon -u) ; 1 ou G = a GAUCHE en sortant de la
+            # plateforme (face a l'exterieur), 2 ou D = a DROITE
+            sn_g = 1.0 if cote_e in (2, 3) else -1.0
+            ch_s = int(P["EscalierSens"])
+            sens_v = 0.0
+            if ch_s == 1:
+                sens_v = sn_g
+            elif ch_s == 2:
+                sens_v = -sn_g
+            m_env = max(float(emprise), L_tr)
+            if sens_v == 0.0:
+                sens_v = 1.0
+                if (u_esc + m_env + 250.0 <= ulen_e - 50.0
+                        and u_esc - 250.0 >= 50.0):
+                    sens_v = 1.0
+                elif (u_esc - m_env - 250.0 >= 50.0
+                      and u_esc + 250.0 <= ulen_e - 50.0):
+                    sens_v = -1.0
+                else:
+                    print("Escalier type C : place insuffisante"
+                          " le long de la facade, vol vers +u"
+                          " malgre tout")
+                    sens_v = 1.0
+            else:
+                u_out = (u_esc + m_env + 250.0 if sens_v > 0.0
+                         else u_esc - m_env - 250.0)
+                if u_out > ulen_e - 50.0 or u_out < 50.0:
+                    print("Escalier type C : sens FORCE"
+                          " (EscalierSens) mais place insuffisante,"
+                          " le vol ou la tremie depasse du cote")
+            print("Escalier type C : vol sous le plancher le long"
+                  " de la facade, %d marches h=%.2f, tremie"
+                  " (echappee %d), descente vers la %s (u %s)"
+                  % (n_m - 1, h_m, int(ech),
+                     "GAUCHE" if sens_v == sn_g else "DROITE",
+                     "+u" if sens_v > 0 else "-u"))
+            # bande du vol en t (negatif = interieur) : miroir du
+            # type B (t_C = -t_B), decalage de 150 du bord ; les
+            # limons occupent [t_l1, t_l1+sb] et [t_l2, t_l2+sb],
+            # les marches [t_l1+sb, t_l2]
+            t_l2 = -150.0 - sb
+            t_l1 = t_l2 - esc_la - sb
+            TR = {"sens": sens_v, "u_head": u_esc,
+                  "u_tr": u_esc + sens_v * L_tr, "L_tr": L_tr,
+                  "t_l1": t_l1, "t_l2": t_l2, "t_in": -sb,
+                  "t_out": t_l1 - 100.0, "giron": giron,
+                  "h_m": h_m, "n_m": n_m, "emprise": emprise,
+                  "esc_la": esc_la}
+            # attention : ligne de porteur intermediaire qui
+            # traverserait le vol sous le plancher
+            u_lo = min(u_esc, u_esc + sens_v * m_env)
+            u_hi = max(u_esc, u_esc + sens_v * m_env)
+            for ln in lignes:
+                if ln["type"] != "milieu":
+                    continue
+                cy = ln["cy"]
+                if cy + 160.0 > u_lo and cy - 160.0 < u_hi:
+                    print("Escalier type C : ATTENTION ligne de"
+                          " porteur intermediaire (y=%d) traverse"
+                          " le vol sous le plancher" % int(cy))
+            CTX["tremie"] = TR
+
     # ---- section 3 : solives (grille globale) ----------------------
     xs = []
     x = 0.0
@@ -870,6 +989,46 @@ def construire(doc):
                           " grille conservee" % int(xs[i]))
     print("Solives : %d, de x=%d a x=%d (pas %d)"
           % (len(xs), int(xs[0]), int(xs[-1]), int(P["PasSolives"])))
+
+    # v37 : decoupe des solives sur la tremie (type C) : le bord
+    # interieur du trou est ALIGNe sur la face de la 1re solive
+    # non coupee (le plancher y repose) ; chaque solive traversee
+    # est remplacee par 2 troncons equerres sur les chevetres
+    tr_cut = {}
+    if TR is not None:
+        if cote_e == 2:
+            x_riv_in = xs[-1]
+            TR["t_in"] = x_riv_in - L
+        else:
+            x_riv_in = xs[0] + sb
+            TR["t_in"] = -sb
+        x_prov = (L + TR["t_out"]) if cote_e == 2 \
+            else (xs[0] - TR["t_out"])
+        if cote_e == 2:
+            cands = [xv for xv in xs if xv + sb <= x_prov + 0.5]
+            x_ch_far = (max(cands) + sb) if cands else x_prov
+        else:
+            cands = [xv for xv in xs if xv >= x_prov - 0.5]
+            x_ch_far = min(cands) if cands else x_prov
+        if not cands:
+            print("Tremie : aucune solive au-dela de la bande,"
+                  " bord de tremie non aligne sur une solive")
+        TR["t_out"] = (x_ch_far - L) if cote_e == 2 \
+            else (xs[0] - x_ch_far)
+        TR["xh"] = sorted((min(x_ch_far, x_riv_in),
+                           max(x_ch_far, x_riv_in)))
+        TR["u_pa"] = TR["u_head"] - TR["sens"] * (sb + jeu)
+        TR["u_ob"] = TR["u_tr"] + TR["sens"] * (sb + jeu)
+        xh0, xh1 = TR["xh"]
+        for xv in xs:
+            if xv >= xh0 + 1.0 and xv + sb <= xh1 - 1.0:
+                tr_cut[xv] = True
+        print("Tremie : bande u %d..%d, t %d..%d (x %d..%d),"
+              " %d solive(s) coupee(s)"
+              % (int(min(TR["u_head"], TR["u_tr"])),
+                 int(max(TR["u_head"], TR["u_tr"])),
+                 int(TR["t_out"]), int(TR["t_in"]), int(xh0),
+                 int(xh1), len(tr_cut)))
 
     # baies entre lignes de porteuses + infos equerres
     bays = []
@@ -940,47 +1099,132 @@ def construire(doc):
             # l'exterieur -> toile cote interieur (flip) ; la
             # premiere (rive x=0) ouvre deja vers l'exterieur
             flip_x = (i_xv == len(xs) - 1)
-            obj = profil_c_x(doc, xv, ya, xv + sb, yb, z_struct,
-                             flip_x)
-            CTX["solives"].append((xv, ya, xv + sb, yb))
-            enregistrer_nom("Solive C 60x300 l=%d" % int(seg))
-            n_seg += 1
-            trous = []
-            yh = (math.floor(ya / 100.0) + 1) * 100.0
-            while yh < yb - 150.0:
-                trous.append(Part.makeCylinder(
-                    25.0, sb + 10.0,
-                    App.Vector(xv - 5.0, yh,
-                               z_haut - sh / 2.0 - 25.0),
-                    App.Vector(1, 0, 0)))
-                CTX["perc_sol"].append((xv + sb / 2.0, yh))
-                yh += 100.0
-            if trous:
-                obj.Shape = obj.Shape.cut(
-                    Part.makeCompound(trous))
-            for (sens, ext, eq) in ((1, blo, eq_lo), (-1, bhi, eq_hi)):
-                if eq is None:
-                    continue
-                typ, fce = eq
-                # d = +1 : segment au-dessus de l'obstacle
-                d = float(sens)
-                if typ == "mouth":
-                    p2a, p2b = fce, fce + 60.0 * d
-                    p1a, p1b = fce + 60.0 * d, fce + 360.0 * d
+            # v37 : solive traversee par la tremie (type C) ->
+            # 2 troncons (un de chaque cote du trou), equerres
+            # sur la ligne de porteur ET sur le chevetre
+            if xv in tr_cut:
+                if TR["sens"] > 0:
+                    segs_t = [(ya, TR["u_pa"]),
+                              (TR["u_ob"], yb)]
                 else:
-                    p2a, p2b = fce, fce + 3.0 * d
-                    p1a, p1b = fce + 3.0 * d, fce + 303.0 * d
-                pres_platine = False
-                for c in cxs:
-                    if abs(xv + sb / 2.0 - c) <= phl / 2.0:
-                        pres_platine = True
-                l_vis2 = 17.0 if pres_platine else 9.0
-                faire_equerre(xv, p1a, p1b, p2a, p2b,
-                              z_haut - 283.0, z_haut - 3.0,
-                              flip_x)
-                n_eq += 1
+                    segs_t = [(TR["u_pa"], yb),
+                              (ya, TR["u_ob"])]
+            else:
+                segs_t = [(ya, yb)]
+            for (ya_t, yb_t) in segs_t:
+                if yb_t - ya_t < 200.0:
+                    print("Solives : troncon de tremie trop"
+                          " court (%d mm), supprime"
+                          % int(yb_t - ya_t))
+                    continue
+                obj = profil_c_x(doc, xv, ya_t, xv + sb, yb_t,
+                                 z_struct, flip_x)
+                CTX["solives"].append((xv, ya_t, xv + sb, yb_t))
+                enregistrer_nom("Solive C 60x300 l=%d"
+                                % int(yb_t - ya_t))
+                n_seg += 1
+                trous = []
+                yh = (math.floor(ya_t / 100.0) + 1) * 100.0
+                while yh < yb_t - 150.0:
+                    trous.append(Part.makeCylinder(
+                        25.0, sb + 10.0,
+                        App.Vector(xv - 5.0, yh,
+                                   z_haut - sh / 2.0 - 25.0),
+                        App.Vector(1, 0, 0)))
+                    CTX["perc_sol"].append((xv + sb / 2.0, yh))
+                    yh += 100.0
+                if trous:
+                    obj.Shape = obj.Shape.cut(
+                        Part.makeCompound(trous))
+                for (sens, ext, eq) in ((1, blo, eq_lo),
+                                        (-1, bhi, eq_hi)):
+                    if eq is None:
+                        continue
+                    # v37 : pour un troncon de tremie, equerre
+                    # seulement au bout porteuse (l'autre bout
+                    # est equerre sur le chevetre)
+                    if xv in tr_cut:
+                        if sens == 1 and abs(ya_t - ya) > 0.5:
+                            continue
+                        if sens == -1 and abs(yb_t - yb) > 0.5:
+                            continue
+                    typ, fce = eq
+                    # d = +1 : segment au-dessus de l'obstacle
+                    d = float(sens)
+                    if typ == "mouth":
+                        p2a, p2b = fce, fce + 60.0 * d
+                        p1a, p1b = fce + 60.0 * d, fce + 360.0 * d
+                    else:
+                        p2a, p2b = fce, fce + 3.0 * d
+                        p1a, p1b = fce + 3.0 * d, fce + 303.0 * d
+                    pres_platine = False
+                    for c in cxs:
+                        if abs(xv + sb / 2.0 - c) <= phl / 2.0:
+                            pres_platine = True
+                    l_vis2 = 17.0 if pres_platine else 9.0
+                    faire_equerre(xv, p1a, p1b, p2a, p2b,
+                                  z_haut - 283.0, z_haut - 3.0,
+                                  flip_x)
+                    n_eq += 1
+                # v37 : equerre du troncon sur le chevetre (tete
+                # ou bas de la tremie)
+                if xv in tr_cut:
+                    if (abs(ya_t - TR["u_pa"]) < 0.5
+                            or abs(yb_t - TR["u_pa"]) < 0.5):
+                        # chevetre de tete : toile vers le troncon
+                        fce_e = TR["u_head"] - TR["sens"] * sb
+                        d_e = -TR["sens"]
+                        p2a, p2b = fce_e, fce_e + 3.0 * d_e
+                        p1a, p1b = (fce_e + 3.0 * d_e,
+                                    fce_e + 303.0 * d_e)
+                    else:
+                        # chevetre du bas : toile vers le trou,
+                        # patte 60 a travers la bouche
+                        fce_e = TR["u_tr"] + 3.0 * TR["sens"]
+                        d_e = TR["sens"]
+                        p2a, p2b = fce_e, fce_e + 60.0 * d_e
+                        p1a, p1b = (fce_e + 60.0 * d_e,
+                                    fce_e + 360.0 * d_e)
+                    faire_equerre(xv, p1a, p1b, p2a, p2b,
+                                  z_haut - 283.0, z_haut - 3.0,
+                                  flip_x)
+                    n_eq += 1
     print("Solives : %d segments (l=%d), %d equerres"
           % (n_seg, int(seg), n_eq))
+
+    # v37 : chevetres de la tremie (type C) : 2 profils C 60x300
+    # courant en t (perpendiculaires aux solives), aux 2 bords en
+    # u du trou ; ils portent les troncons de solives (equerres)
+    # et les tetes de limons (vis dans les campagnes) et butent
+    # contre la solive de rive et la 1re solive non coupee
+    if TR is not None:
+        xh0, xh1 = TR["xh"]
+        sv = TR["sens"]
+        u_hd = TR["u_head"]
+        u_tb = TR["u_tr"]
+        for (nom_ch, ua_ch, ub_ch) in (
+                ("Chevetre tete tremie", u_hd - sv * sb, u_hd),
+                ("Chevetre bas tremie", u_tb, u_tb + sv * sb)):
+            ya_c, yb_c = min(ua_ch, ub_ch), max(ua_ch, ub_ch)
+            profil_c_y(doc, xh0, ya_c, xh1, yb_c, z_struct,
+                       sv > 0, nom=nom_ch)
+            enregistrer_nom("Chevetre C 60x300 l=%d"
+                            % int(xh1 - xh0))
+            CTX["chevetres"].append((xh0, ya_c, xh1, yb_c))
+            CTX["esc_top"].append(("R", xh0, ya_c, xh1, yb_c))
+            # fixation aux 2 bouts : 4 vis M12 x30 dans les
+            # campagnes, a fleur de la solive boulonnee
+            for x_ve in (xh0, xh1):
+                dx_v = -1.0 if x_ve == xh0 else 1.0
+                for uu_v in (ya_c + 15.0, yb_c - 15.0):
+                    for zv in (z_struct + 1.5, z_haut - 1.5):
+                        faire_vis(doc,
+                                  App.Vector(x_ve, uu_v, zv),
+                                  App.Vector(dx_v, 0, 0), 30.0)
+                        enregistrer_nom("Vis M12 x30")
+        print("Tremie : 2 chevetres C 60x300 l=%d (x %d..%d),"
+              " solives coupees : %d"
+              % (int(xh1 - xh0), int(xh0), int(xh1), len(tr_cut)))
 
     # ---- section 5 : plancher (bac acier nervure + dalles) ---------
     wu = P["BacLargUtile"]
@@ -1036,6 +1280,20 @@ def construire(doc):
         feuilles.append((deb, coupe + rcl / 2.0))
         deb = coupe - rcl / 2.0
 
+    # v37 : tremie (type C) : prisme de decoupe du trou dans le
+    # bac acier et les dalles (bord du trou aligne sur la face de
+    # la 1re solive non coupee, pose sur les chevetres)
+    trou_tr = None
+    if TR is not None:
+        xh0, xh1 = TR["xh"]
+        uh0 = min(TR["u_head"], TR["u_tr"])
+        uh1 = max(TR["u_head"], TR["u_tr"])
+        trou_tr = Part.makeBox(xh1 - xh0, uh1 - uh0, 4000.0,
+                               App.Vector(xh0, uh0,
+                                          z_haut - 1000.0))
+        print("Plancher : tremie ouverte (x %d..%d, y %d..%d)"
+              % (int(xh0), int(xh1), int(uh0), int(uh1)))
+
     rampe = math.sqrt(((bni - bns) / 2.0) ** 2 + bh ** 2)
     dev_pas = (pas_reel - bni) + 2.0 * rampe + bns
     k_dev = dev_pas / pas_reel
@@ -1069,8 +1327,13 @@ def construire(doc):
                 nerv = Part.Face(Part.makePolygon(pts_n)).extrude(
                     App.Vector(fx1 - fx0, 0.0, 0.0))
                 formes.append(nerv)
-            enregistrer(doc, "Bac", Part.makeCompound(formes),
-                        (0.55, 0.6, 0.65))
+            cmp_b = Part.makeCompound(formes)
+            # v37 : decoupe de la tremie dans la feuille de bac
+            # (le bord du trou repose sur les chevetres/troncons)
+            if (trou_tr is not None and y1 > uh0 and y0 < uh1
+                    and fx1 > xh0 and fx0 < xh1):
+                cmp_b = cmp_b.cut(trou_tr)
+            enregistrer(doc, "Bac", cmp_b, (0.55, 0.6, 0.65))
             CTX["bac"].append((fx0, y0, fx1, y1, centres_n))
             enregistrer_nom("Feuille bac acier %d x %d ep %.2f"
                             % (int(fx1 - fx0), int(wu), bep))
@@ -1103,13 +1366,34 @@ def construire(doc):
         while yd < W - 1.0:
             ya = max(0.0, yd)
             yb = min(W, yd + dlg)
+            # v37 : tremie (type C) : dalles ENTIEREMENT dans le
+            # trou supprimees, dalles coupees sur le bord du trou
+            if (trou_tr is not None and x0d >= xh0 - 0.5
+                    and x0d + dc <= xh1 + 0.5 and ya >= uh0 - 0.5
+                    and yb <= uh1 + 0.5):
+                yd += dlg
+                continue
             entiere = (ya == yd and yb == yd + dlg and dc == dlr)
-            enregistrer(doc, "Dalle",
-                        Part.makeBox(dc, yb - ya, dep,
-                                     App.Vector(x0d, ya, z_bac1)),
-                        (0.8, 0.75, 0.6))
+            d_obj = enregistrer(doc, "Dalle",
+                                Part.makeBox(dc, yb - ya, dep,
+                                             App.Vector(x0d, ya,
+                                                        z_bac1)),
+                                (0.8, 0.75, 0.6))
+            coupe_tr = False
+            if (trou_tr is not None and x0d < xh1
+                    and x0d + dc > xh0 and ya < uh1 and yb > uh0):
+                d_obj.Shape = d_obj.Shape.cut(trou_tr)
+                coupe_tr = True
             CTX["dalles"].append((x0d, ya, x0d + dc, yb))
-            if entiere:
+            # v37 : une dalle coupee par la tremie n'est plus
+            # "entiere" meme si ses cotes grille sont celles d'une
+            # dalle complete -> libelle Decoupe dalle tremie
+            if coupe_tr:
+                enregistrer_nom("Decoupe dalle tremie %d x %d"
+                                " ep %d"
+                                % (int(dc), int(yb - ya), int(dep)))
+                n_dd += 1
+            elif entiere:
                 enregistrer_nom("Dalle agglo %d x %d ep %d"
                                 % (int(dlg), int(dlr), int(dep)))
                 n_de += 1
@@ -2161,8 +2445,317 @@ def construire(doc):
                 esc_items.append(("L", ua_m, k * h_m,
                                   ub_m, k * h_m))
     elif type_e == 3:
-        print("Escalier : type C (enclave dans la tremie) prevu"
-              " en v37, ignore")
+        # v37 : escalier type C EN TREMIE : vol sous le plancher
+        # le long de la facade (interieur de la plateforme),
+        # ouverture dans le bac acier et les dalles, solives
+        # coupees et reprises par 2 chevetres (section 3), tetes
+        # de limons fixees dans le chevetre de tete ; garde-corps
+        # peripherique SANS ouverture (debouche a l'interieur) ;
+        # cle Palier sans effet (vol direct sans palier)
+        if int(P["Palier"]) == 0:
+            print("Escalier type C : vol direct en tremie, cle"
+                  " Palier sans effet")
+        if TR is not None:
+            giron = TR["giron"]
+            h_m = TR["h_m"]
+            n_m = TR["n_m"]
+            emprise = TR["emprise"]
+            esc_la = TR["esc_la"]
+            sens_v = TR["sens"]
+            u_head = TR["u_head"]
+            u_tr = TR["u_tr"]
+            t_l1 = TR["t_l1"]
+            t_l2 = TR["t_l2"]
+            u3e, t3e = axes_cote(cote_e)
+            # marches k = 1..n_m-1 : CAILLEBOTIS, le nez de la
+            # derniere marche est sur le bord de la tremie, le
+            # vol descend le long de la facade SOUS le plancher
+            for k in range(1, n_m):
+                ua_m = u_head + sens_v * (n_m - 1 - k) * giron
+                ub_m = u_head + sens_v * (n_m - k) * giron
+                xt0, yt0, xt1, yt1 = rect_cote(cote_e, ua_m,
+                                               t_l1 + sb,
+                                               ub_m, t_l2)
+                march = Part.makeBox(xt1 - xt0, yt1 - yt0, 30.0,
+                                     App.Vector(xt0, yt0,
+                                                k * h_m - 30.0))
+                enregistrer(doc, "Marche", march, (0.45, 0.5, 0.55))
+                enregistrer_nom("Marche caillebotis %d x %d"
+                                % (int(esc_la), int(giron)))
+                CTX["esc_top"].append(
+                    ("R",) + rect_cote(cote_e, ua_m, t_l1 + sb,
+                                       ub_m, t_l2))
+            # nez de marche en tete (sur le bord de la tremie) :
+            # tole pliee (patte horizontale sur le plancher +
+            # patte verticale) qui cache le chant du bac acier
+            # et de la dalle
+            xn0, yn0, xn1, yn1 = rect_cote(cote_e,
+                                           u_head - sens_v * 60.0,
+                                           t_l1 + sb,
+                                           u_head, t_l2)
+            p_hn = Part.makeBox(xn1 - xn0, yn1 - yn0, 3.0,
+                                App.Vector(xn0, yn0, zf))
+            xv0n, yv0n, xv1n, yv1n = rect_cote(cote_e, u_head,
+                                               t_l1 + sb,
+                                               u_head + sens_v * 3.0,
+                                               t_l2)
+            p_vn = Part.makeBox(xv1n - xv0n, yv1n - yv0n, 45.0,
+                                App.Vector(xv0n, yv0n, zf - 45.0))
+            enregistrer(doc, "Nez de marche",
+                        Part.makeCompound([p_hn, p_vn]),
+                        (0.75, 0.45, 0.15))
+            enregistrer_nom("Nez de marche tole pliee l=%d"
+                            % int(esc_la))
+            # limons C 60x300 inclines : MEME geometrie que le
+            # type B (parcours en u, ligne de nez = nez des
+            # marches), largeur du vol en t cote INTERIEUR
+            # (miroir : t_C = -t_B) ; la tete du limon est coupee
+            # a fleur du bord du trou et fixee dans le chevetre
+            pente = -h_m / giron
+
+            def z_nezC(uu):
+                return zf - h_m + sens_v * (uu - u_head) * pente
+
+            u1b = u_head - sens_v * 100.0
+            u2b = u_head + sens_v * (emprise + 150.0)
+            z1b = z_nezC(u1b) - 30.0
+            z2b = z_nezC(u2b) - 30.0
+            du_tot = abs(u2b - u1b)
+            dz = z2b - z1b
+            nlen = math.sqrt(du_tot ** 2 + dz ** 2)
+            vu = sens_v * du_tot / nlen
+            vu_a = du_tot / nlen
+            vz = dz / nlen
+
+            def pt_limonC(t_w, s, dp):
+                uu = u1b + s * vu + dp * vz
+                zz = z1b + s * vz - dp * vu_a
+                return pt_cote(cote_e, uu, t_w, zz)
+
+            s_top = 100.0 / vu_a
+            s_bot = -z1b / vz
+            s0l = -600.0
+            s1l = s_bot + 600.0
+
+            def plaque_limonC(t_w, larg, d1, d2):
+                a = pt_limonC(t_w, s0l, d1)
+                b = pt_limonC(t_w, s1l, d1)
+                c = pt_limonC(t_w, s1l, d2)
+                d = pt_limonC(t_w, s0l, d2)
+                poly = Part.makePolygon([a, b, c, d, a])
+                return Part.Face(poly).extrude(t3e * larg)
+
+            def couteau_solC(tc):
+                ua_c = u1b - sens_v * 100.0
+                ub_c = u2b + sens_v * 3500.0
+                x0, y0, x1, y1 = rect_cote(cote_e, ua_c,
+                                           tc - 200.0,
+                                           ub_c, tc + sb + 200.0)
+                return Part.makeBox(x1 - x0, y1 - y0, 2000.0,
+                                    App.Vector(x0, y0, -2000.0))
+
+            def couteau_porteurC():
+                ua_c = u_head - sens_v * 2000.0
+                x0, y0, x1, y1 = rect_cote(cote_e, ua_c,
+                                           t_l1 - 200.0,
+                                           u_head,
+                                           t_l2 + sb + 200.0)
+                return Part.makeBox(x1 - x0, y1 - y0,
+                                    z_haut + 4000.0,
+                                    App.Vector(x0, y0, -1000.0))
+
+            def couteau_fleurC(tc):
+                x0, y0, x1, y1 = rect_cote(
+                    cote_e, u_head - sens_v * 3500.0, tc - 200.0,
+                    u_head + sens_v * (emprise + 3500.0),
+                    tc + sb + 200.0)
+                return Part.makeBox(x1 - x0, y1 - y0, 10000.0,
+                                    App.Vector(x0, y0, zf))
+
+            for i_l, tc in enumerate((t_l1, t_l2)):
+                # C ouvert vers la tremie : web du cote marches
+                t_web = tc + (sb - 3.0 if i_l == 0 else 0.0)
+                formes = [plaque_limonC(t_web, 3.0, 0.0, -300.0),
+                          plaque_limonC(tc, sb, 0.0, -3.0),
+                          plaque_limonC(tc, sb, -300.0, -297.0)]
+                limon = Part.makeCompound(formes)
+                limon = limon.cut(couteau_solC(tc))
+                limon = limon.cut(couteau_porteurC())
+                limon = limon.cut(couteau_fleurC(tc))
+                enregistrer(doc, "Limon", limon, (0.75, 0.45, 0.15))
+                enregistrer_nom("Limon C 60x300 l=%d (incline)"
+                                % int(s_bot - s_top))
+                a = pt_limonC(tc + sb / 2.0, s_top, 0.0)
+                b = pt_limonC(tc + sb / 2.0, s_bot, 0.0)
+                CTX["esc_top"].append(("L", a.x, a.y, b.x, b.y))
+            # v37 : fixation DIRECTE de la tete des limons dans
+            # le chevetre de tete de la tremie (4 vis M12 x30 par
+            # limon, dans les campagnes, a fleur du bord du trou)
+            for tc in (t_l1, t_l2):
+                for uu_v in (tc + 15.0, tc + sb - 15.0):
+                    for zv in (z_struct + 1.5, z_haut - 1.5):
+                        faire_vis(doc,
+                                  pt_cote(cote_e, u_head, uu_v,
+                                          zv),
+                                  u3e * (-sens_v), 30.0)
+                        enregistrer_nom("Vis M12 x30")
+            # garde-corps d'escalier : poteaux 40x40 sur les 2
+            # limons (le 1er est ENTIEREMENT dans le trou, d'ou
+            # le decalage de 20), lisses inclinees D30
+            for tc in (t_l1 + sb / 2.0, t_l2 + sb / 2.0):
+                k = 0
+                while k * 1500.0 < emprise - 150.0:
+                    uuc = u_head + sens_v * (20.0 + k * 1500.0)
+                    zn = z_nezC(uuc)
+                    box_cote(cote_e, uuc - 20.0, tc - 20.0,
+                             uuc + 20.0, tc + 20.0, zn - 150.0,
+                             zn + 1030.0, "Poteau GC escalier",
+                             (0.5, 0.5, 0.55))
+                    enregistrer_nom("Poteau GC 40x40 l=1180")
+                    k += 1
+            for tc in (t_l1 + sb / 2.0, t_l2 + sb / 2.0):
+                for zoff in (1000.0, 500.0):
+                    pa = pt_cote(cote_e, u2b - sens_v * 100.0, tc,
+                                 z_nezC(u2b - sens_v * 100.0)
+                                 + zoff)
+                    pb = pt_cote(cote_e, u1b + sens_v * 100.0, tc,
+                                 z_nezC(u1b + sens_v * 100.0)
+                                 + zoff)
+                    d = pb - pa
+                    ln = math.sqrt(d.x * d.x + d.y * d.y
+                                   + d.z * d.z)
+                    cyl = Part.makeCylinder(
+                        15.0, ln, pa,
+                        App.Vector(d.x / ln, d.y / ln,
+                                   d.z / ln))
+                    enregistrer(doc, "Lisse escalier", cyl,
+                                (0.6, 0.6, 0.65))
+                    enregistrer_nom("Lisse escalier D30 l=%d"
+                                    % int(ln))
+            # ---- v37 : garde-corps de la tremie (3 cotes, la
+            # tete = arrivee reste OUVERTE) : poteaux 40x40 en
+            # applique DANS le trou contre les flancs de la solive
+            # de rive, de la 1re solive non coupee et du chevetre
+            # du bas, 2 lisses D30 par cote (a 56 des flancs,
+            # regle plateforme), plinthe ; coudes d'angle
+            z_gp_t = zf + P["GCHautLisse"] + 30.0
+            t_in = TR["t_in"]
+            t_ou = TR["t_out"]
+            faits_tr = []
+
+            def poteau_gc_tr(ua, ta, ub, tb, du, dt):
+                uc3 = (ua + ub) / 2.0
+                tc3 = (ta + tb) / 2.0
+                cle3 = (int(round(uc3 / 50.0)),
+                        int(round(tc3 / 50.0)))
+                if cle3 in faits_tr:
+                    return
+                faits_tr.append(cle3)
+                box_cote(cote_e, ua, ta, ub, tb, z_struct, z_gp_t,
+                         "Poteau GC tremie", (0.5, 0.5, 0.55))
+                enregistrer_nom("Poteau GC 40x40 l=%d"
+                                % int(z_gp_t - z_struct))
+                ppc = pt_cote(cote_e, uc3, tc3, 0.0)
+                CTX["gc_posts"].append((ppc.x, ppc.y))
+                vg = App.Vector(du * u3e.x + dt * t3e.x,
+                                du * u3e.y + dt * t3e.y, 0.0)
+                for zv in (z_haut - 15.0, z_haut - 285.0):
+                    faire_vis(doc,
+                              pt_cote(cote_e, uc3 + 20.0 * du,
+                                      tc3 + 20.0 * dt, zv),
+                              vg, 120.0)
+                    enregistrer_nom("Vis M12 x120")
+                faire_vis(doc,
+                          pt_cote(cote_e, uc3 - 26.0 * du,
+                                  tc3 - 26.0 * dt, zf + 50.0),
+                          vg, 16.0, diam=4.8,
+                          nom="Vis autoforeuse")
+                enregistrer_nom("Vis autoforeuse 4,8x16")
+
+            def tube_tr(p1, p2):
+                d = p2 - p1
+                ln = math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z)
+                cyl = Part.makeCylinder(15.0, ln, p1,
+                                        App.Vector(d.x / ln,
+                                                   d.y / ln, 0.0))
+                enregistrer(doc, "Lisse GC", cyl,
+                            (0.6, 0.6, 0.65))
+                enregistrer_nom("Tube lisse D30 l=%d" % int(ln))
+                CTX["gc_tubes"].append((p1.x, p1.y, p2.x, p2.y))
+
+            # poteaux des 2 cotes en t (solive de rive et 1re
+            # solive non coupee) : centres repartis de la tete au
+            # fond du trou
+            u_a = u_head + sens_v * 20.0
+            u_b = u_tr - sens_v * 20.0
+            n_u = max(int(math.ceil(abs(u_b - u_a)
+                                    / P["GCEntraxeMax"])), 1)
+            centres_u = [u_a + (u_b - u_a) * k / float(n_u)
+                         for k in range(n_u + 1)]
+            for uc3 in centres_u:
+                poteau_gc_tr(uc3 - 20.0, t_in - 40.0, uc3 + 20.0,
+                             t_in, 0.0, 1.0)
+                poteau_gc_tr(uc3 - 20.0, t_ou, uc3 + 20.0,
+                             t_ou + 40.0, 0.0, -1.0)
+            # poteaux du fond (bord u de la tremie) : les coins
+            # sont dedoublonnes avec les cotes
+            t_a = t_ou + 20.0
+            t_b = t_in - 20.0
+            n_t = max(int(math.ceil((t_b - t_a)
+                                    / P["GCEntraxeMax"])), 1)
+            centres_t = [t_a + (t_b - t_a) * k / float(n_t)
+                         for k in range(n_t + 1)]
+            for tc3 in centres_t:
+                poteau_gc_tr(u_tr - 40.0 * sens_v, tc3 - 20.0,
+                             u_tr, tc3 + 20.0, sens_v, 0.0)
+            for zl in (zf + P["GCHautLisse"],
+                       zf + P["GCSousLisse"]):
+                # cotes en t, a 56 des flancs, de la tete au fond
+                tube_tr(pt_cote(cote_e, u_head, t_in - 56.0, zl),
+                        pt_cote(cote_e,
+                                u_tr - sens_v * 56.0,
+                                t_in - 56.0, zl))
+                tube_tr(pt_cote(cote_e, u_head, t_ou + 56.0, zl),
+                        pt_cote(cote_e,
+                                u_tr - sens_v * 56.0,
+                                t_ou + 56.0, zl))
+                # fond du trou : entre les 2 cotes (coudes d'angle)
+                tube_tr(pt_cote(cote_e, u_tr - sens_v * 56.0,
+                                t_ou + 56.0, zl),
+                        pt_cote(cote_e, u_tr - sens_v * 56.0,
+                                t_in - 56.0, zl))
+            enregistrer_nom("Coude plastique articule D30", 4)
+            # plinthe plaquee sur les flancs des poteaux, hors du
+            # plancher (3 mm d'epaisseur cote trou)
+            box_cote(cote_e, u_head, t_ou + 40.0, u_tr,
+                     t_ou + 43.0, z_haut,
+                     zf + P["GCPlintheHaut"], "Plinthe",
+                     (0.65, 0.65, 0.7))
+            enregistrer_nom("Plinthe tole pliee l=%d (pli 10x10x10)"
+                            % int(abs(u_tr - u_head)))
+            box_cote(cote_e, u_head, t_in - 43.0, u_tr,
+                     t_in - 40.0, z_haut,
+                     zf + P["GCPlintheHaut"], "Plinthe",
+                     (0.65, 0.65, 0.7))
+            enregistrer_nom("Plinthe tole pliee l=%d (pli 10x10x10)"
+                            % int(abs(u_tr - u_head)))
+            box_cote(cote_e, u_tr - 43.0 * sens_v, t_ou + 43.0,
+                     u_tr - 40.0 * sens_v, t_in - 43.0, z_haut,
+                     zf + P["GCPlintheHaut"], "Plinthe",
+                     (0.65, 0.65, 0.7))
+            enregistrer_nom("Plinthe tole pliee l=%d (pli 10x10x10)"
+                            % int((t_in - 43.0) - (t_ou + 43.0)))
+            # vues : contour de la tremie + profil de l'escalier
+            tr_r = rect_cote(cote_e, min(u_head, u_tr), t_ou,
+                             max(u_head, u_tr), t_in)
+            CTX["esc_top"].append(("R",) + tr_r)
+            esc_items = CTX["esc_face"] if cote_e in (3, 4) \
+                else CTX["esc_droite"]
+            for k in range(1, n_m):
+                ua_m = u_head + sens_v * (n_m - 1 - k) * giron
+                ub_m = u_head + sens_v * (n_m - k) * giron
+                esc_items.append(("L", ua_m, k * h_m,
+                                  ub_m, k * h_m))
 
     # ---- section 7 : garde-corps peripherique + barrieres ----------
     gc_code = str(int(P["GardeCorps"])).zfill(4)
