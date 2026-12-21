@@ -1,6 +1,13 @@
 # -*- coding: utf-8 -*-
 # =====================================================================
-# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v35-6
+# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v35-7
+#   - v35-7 : GARDE-CORPS DU PALIER aux memes regles que la
+#     plateforme (2 vis M12 x120 par poteau + PLINTHE tole pliee
+#     interrompue devant la tete d'escalier) ; fin des MORCEAUX DE
+#     LIMON SOUS LE SOL (le prisme s'arrete juste sous le plan
+#     du sol) ; PIECE EN L d'appui du limon contre le porteur du
+#     palier (2 vis M12 x30) ; NEZ DE MARCHE en tete de l'escalier
+#     (tole pliee qui cache le chant bac acier + dalle)
 #   - v35-6 : PALIER : poteaux positions selon la MEME REGLE que la
 #     plateforme (en retrait de d0 = demi-platine haute des bouts
 #     du porteur : la platine haute 600 ne depasse plus ; platine
@@ -1344,6 +1351,23 @@ def construire(doc):
             CTX["esc_top"].append(
                 ("R",) + rect_cote(cote_e, u_ma, ta, u_ma + esc_la,
                                    tb))
+        # v35-7 : NEZ DE MARCHE en tete de l'escalier : tole pliee
+        # (patte horizontale sur le plancher + patte verticale)
+        # qui cache le chant du bac acier et de la dalle
+        xn0, yn0, xn1, yn1 = rect_cote(cote_e, u_ma, pal_la - 60.0,
+                                       u_ma + esc_la, pal_la)
+        p_hn = Part.makeBox(xn1 - xn0, yn1 - yn0, 3.0,
+                            App.Vector(xn0, yn0, zf))
+        xv0n, yv0n, xv1n, yv1n = rect_cote(cote_e, u_ma, pal_la,
+                                           u_ma + esc_la,
+                                           pal_la + 3.0)
+        p_vn = Part.makeBox(xv1n - xv0n, yv1n - yv0n, 45.0,
+                            App.Vector(xv0n, yv0n, zf - 45.0))
+        enregistrer(doc, "Nez de marche",
+                    Part.makeCompound([p_hn, p_vn]),
+                    (0.75, 0.45, 0.15))
+        enregistrer_nom("Nez de marche tole pliee l=%d"
+                        % int(esc_la))
         # limons C 60x300 inclines (2 cotes)
         # v35-3 : la ligne de nez du limon PASSE PAR LES NEZ des
         # marches (nez de la marche k en t = pal_la +
@@ -1377,8 +1401,12 @@ def construire(doc):
         # prolonge aux 2 bouts puis PAN COUPE : en bas par le plan
         # horizontal du sol (pied a plat sur le sol), en haut par le
         # plan vertical de la face interieure du porteur du palier
+        # v35-7 : le prisme s'arrete JUSTE SOUS le plan du sol
+        # (fini les morceaux de limon sous le niveau du sol)
+        s_top = (t_por - t1) / vt
+        s_bot = -z1 / vz
         s0l = -600.0
-        s1l = nlen + 3000.0
+        s1l = s_bot + 600.0
 
         def plaque_limon(u0l, larg, d1, d2):
             a = pt_limon(u0l, s0l, d1)
@@ -1392,8 +1420,8 @@ def construire(doc):
             x0, y0, x1, y1 = rect_cote(cote_e, uc - 200.0,
                                        t1 - 100.0, uc + sb + 200.0,
                                        t2 + 3500.0)
-            return Part.makeBox(x1 - x0, y1 - y0, 1000.0,
-                                App.Vector(x0, y0, -1000.0))
+            return Part.makeBox(x1 - x0, y1 - y0, 2000.0,
+                                App.Vector(x0, y0, -2000.0))
 
         def couteau_porteur(uc):
             x0, y0, x1, y1 = rect_cote(cote_e, uc - 200.0,
@@ -1402,9 +1430,6 @@ def construire(doc):
             return Part.makeBox(x1 - x0, y1 - y0, z_haut + 4000.0,
                                 App.Vector(x0, y0, -1000.0))
 
-        # longueur du limon apres pans coupes (le long de la pente)
-        s_top = (t_por - t1) / vt
-        s_bot = -z1 / vz
         for i_l, uc in enumerate((u_l1, u_l2)):
             # C ouvert vers l'exterieur : web du cote marches
             u_web = uc + (sb - 3.0 if i_l == 0 else 0.0)
@@ -1420,6 +1445,31 @@ def construire(doc):
             a = pt_limon(uc + sb / 2.0, s_top, 0.0)
             b = pt_limon(uc + sb / 2.0, s_bot, 0.0)
             CTX["esc_top"].append(("L", a.x, a.y, b.x, b.y))
+        # v35-7 : PIECE EN L d'appui du limon contre le porteur du
+        # palier : patte verticale contre la face du porteur (2 vis
+        # M12 x30 dans la platine/flange basse), patte horizontale
+        # sous la campagne basse du limon
+        z_app = z_nez(t_por) - 3.0
+        for uc in (u_l1, u_l2):
+            xm0, ym0, xm1, ym1 = rect_cote(cote_e, uc, t_por - 3.0,
+                                           uc + sb, pal_la)
+            pat_h = Part.makeBox(xm1 - xm0, ym1 - ym0, 3.0,
+                                 App.Vector(xm0, ym0, z_app - 3.0))
+            xv0, yv0, xv1, yv1 = rect_cote(cote_e, uc, t_por - 3.0,
+                                           uc + sb, t_por)
+            pat_v = Part.makeBox(xv1 - xv0, yv1 - yv0,
+                                 z_app - z_struct,
+                                 App.Vector(xv0, yv0, z_struct))
+            enregistrer(doc, "Appui limon",
+                        Part.makeCompound([pat_h, pat_v]),
+                        (0.75, 0.45, 0.15))
+            enregistrer_nom("Piece en L appui limon 60x60 ep3")
+            for uu_v in (uc + 15.0, uc + sb - 15.0):
+                faire_vis(doc,
+                          pt_cote(cote_e, uu_v, t_por,
+                                  z_struct + 1.5),
+                          t3e, 30.0)
+                enregistrer_nom("Vis M12 x30")
         # garde-corps d'escalier : poteaux 40x40 sur limons,
         # lisses inclinees D30
         t0g = max(t1, t_por)
@@ -1490,6 +1540,24 @@ def construire(doc):
                             % int(z_gp_top - zf))
             ppc = pt_cote(cote_e, ug, tg, 0.0)
             CTX["gc_posts"].append((ppc.x, ppc.y))
+            # v35-7 : 2 vis M12 x120 par poteau (meme regle que la
+            # plateforme) : vissees dans le porteur du palier (bord
+            # exterieur) ou dans la solive de rive (bords en u)
+            u3g, t3g = axes_cote(cote_e)
+            for zv in (z_haut - 15.0, z_haut - 285.0):
+                if tg > pal_la / 2.0:
+                    faire_vis(doc,
+                              pt_cote(cote_e, ug, pal_la, zv),
+                              t3g * -1.0, 120.0)
+                elif ug < (u0p + u1p) / 2.0:
+                    faire_vis(doc,
+                              pt_cote(cote_e, u0p, tg, zv),
+                              u3g, 120.0)
+                else:
+                    faire_vis(doc,
+                              pt_cote(cote_e, u1p, tg, zv),
+                              u3g * -1.0, 120.0)
+                enregistrer_nom("Vis M12 x120")
 
         def tube_gp(p1, p2):
             d = p2 - p1
@@ -1513,6 +1581,35 @@ def construire(doc):
                 if rb2 - ra2 > 1.0:
                     tube_gp(pt_cote(cote_e, ra2, pal_la + 16.0, zl),
                             pt_cote(cote_e, rb2, pal_la + 16.0, zl))
+        # v35-7 : PLINTHE du palier, meme regle que la plateforme :
+        # segments entre poteaux consecutifs, interrompue devant la
+        # tete d'escalier ; hauteur = epaisseur bac + bois + 100
+        n_pl_g = 0
+        posts_ext = sorted(set([ug for (ug, tg) in gp_posts
+                                if tg > pal_la / 2.0]))
+        for j in range(len(posts_ext) - 1):
+            pa, pb = posts_ext[j], posts_ext[j + 1]
+            a_s, b_s = pa + 20.0, pb - 20.0
+            if b_s - a_s < 50.0:
+                continue
+            if oa_g < b_s and ob_g > a_s:
+                continue
+            box_cote(cote_e, a_s, pal_la - 43.0, b_s, pal_la - 40.0,
+                     z_haut, zf + P["GCPlintheHaut"], "Plinthe",
+                     (0.65, 0.65, 0.7))
+            enregistrer_nom("Plinthe tole pliee l=%d (pli 10x10x10)"
+                            % int(b_s - a_s))
+            n_pl_g += 1
+        for ug_end in (u0p, u1p):
+            ua_p = ug_end + (40.0 if ug_end == u0p else -43.0)
+            ub_p = ug_end + (43.0 if ug_end == u0p else -40.0)
+            box_cote(cote_e, ua_p, 40.0, ub_p, pal_la - 40.0,
+                     z_haut, zf + P["GCPlintheHaut"], "Plinthe",
+                     (0.65, 0.65, 0.7))
+            enregistrer_nom("Plinthe tole pliee l=%d (pli 10x10x10)"
+                            % int(pal_la - 80.0))
+            n_pl_g += 1
+        print("Garde-corps palier : plinthes posees : %d" % n_pl_g)
         # coudes plastique articule aux 2 angles exterieurs
         # du palier (lisse + sous-lisse par angle)
         enregistrer_nom("Coude plastique articule D30", 4)
