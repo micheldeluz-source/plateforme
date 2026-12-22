@@ -1,6 +1,17 @@
 # -*- coding: utf-8 -*-
 # =====================================================================
-# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v39
+# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v40
+#   - v40 : (1) DXF 3D : NOUVELLE CLE DxfExclure = types de pieces
+#     a NE PAS dessiner (defaut VIS -> les vis ne sont plus
+#     exportees ; DxfExclure;VIS,DALLE,... pour en exclure
+#     d'autres ; DxfExclure; (vide) = tout dessiner) ; (2)
+#     NOMENCLATURE REGROUPEE (cle NomenclatureGroupee, 1 par
+#     defaut) : poteau simple face = tube 80x80 + platine sol +
+#     platine haute, poteau double face = 2 tubes + platine sol
+#     300x200 + 2 platines hautes, poteau GC plateforme = tube
+#     40x40 + 2 embouts D32x100, escalier = limons + marches +
+#     nez + pieces en L en UNE ligne ; NomenclatureGroupee;0 =
+#     ancienne liste detaillee
 #   - v39 : CORRECTION DXF AUTOCAD : les 2 exports (4 vues + 3D)
 #     ecrivent maintenant une section TABLES COMPLETE (VPORT
 #     *ACTIVE, LTYPE CONTINUUS, LAYER, STYLE STANDARD) sans
@@ -458,6 +469,8 @@ P = {
     "PalierLg":       2000.0,
     "PalierLarg":     1200.0,
     "Palier":            1.0,
+    "NomenclatureGroupee": 1.0,
+    "DxfExclure":       "VIS",
 }
 
 P_DEF = dict(P)
@@ -562,6 +575,11 @@ def lire_params(chemin):
                 if vs in ("G", "D"):
                     P["EscalierSens"] = 1.0 if vs == "G" else 2.0
                     trouve = True
+            # v40 : DxfExclure est une liste de types de pieces a
+            # NE PAS dessiner dans le DXF 3D (texte, pas un nombre)
+            if cle == normaliser("DxfExclure"):
+                P["DxfExclure"] = champs[1].strip().strip('"').upper()
+                trouve = True
             if not trouve:
                 for k in P:
                     if normaliser(k) == cle:
@@ -830,6 +848,7 @@ def construire(doc):
     print("Porteuses : %d lignes, %d troncons" % (n_p, n_tr))
 
     # ---- section 2 : poteaux, platines, vis ------------------------
+    CTX["n_pot"] = [0, 0]
     for ln in lignes:
         if ln["type"] == "milieu":
             cy = ln["cy"]
@@ -842,6 +861,9 @@ def construire(doc):
             yps, yps_h = yc - 100.0, 200.0
             plh_list = ln["plh"]
         for cx in cxs:
+            # v40 : comptage simple face (1 tube) / double face
+            # (2 tubes) pour la nomenclature regroupee
+            CTX["n_pot"][1 if ln["type"] == "milieu" else 0] += 1
             for (ta, tb) in tubes:
                 tube = Part.makeBox(pw, tb - ta, z_haut - 8.0,
                                     App.Vector(cx - pw / 2.0, ta, 8.0))
@@ -2889,6 +2911,10 @@ def construire(doc):
                          (0.5, 0.5, 0.55))
                 enregistrer_nom("Poteau GC 40x40 l=%d"
                                 % int(z_post_top - z_struct))
+                # v40 : pour la nomenclature regroupee (poteau GC
+                # + 2 embouts D32x100 par poteau de GC plateforme)
+                CTX.setdefault("n_pot_gc_emb", []).append(
+                    "Poteau GC 40x40 l=%d" % int(z_post_top - z_struct))
                 for zv in (z_haut - 15.0, z_haut - 285.0):
                     faire_vis(doc, pt_cote(c, u_c, 0.0, zv), t3m,
                               120.0)
@@ -3296,10 +3322,107 @@ def exporter_dxf(chemin):
 # Nomenclature : console + CSV + tableur
 # ---------------------------------------------------------------------
 
+def nom_final():
+    # v40 : nomenclature REGROUPEE par ensemble
+    # (NomenclatureGroupee = 1 par defaut) :
+    #   - poteau simple face = tube 80x80 + platine sol 200x200 +
+    #     platine haute ; poteau double face = 2 tubes + platine sol
+    #     300x200 + 2 platines hautes (reste du palier en detail)
+    #   - poteau GC de la plateforme = tube 40x40 + 2 embouts
+    #     D32x100 par poteau (surplus d'embouts en detail)
+    #   - escalier = limons + marches caillebotis + nez + pieces
+    #     en L, regroupes en UNE ligne
+    # NomenclatureGroupee;0 -> liste detaillee (comme avant)
+    nom = dict(NOM)
+    if int(P.get("NomenclatureGroupee", 1.0) or 0) == 0:
+        return nom
+
+    def prendre(lib, n):
+        if lib in nom and nom[lib] >= n:
+            nom[lib] -= n
+            if nom[lib] <= 0:
+                del nom[lib]
+            return True
+        return False
+
+    # ---- poteaux de la plateforme : simple face / double face -----
+    (n_sim, n_dou) = (list(CTX.get("n_pot") or [0, 0]) + [0, 0])[:2]
+    libs_t = [l for l in nom if l.startswith("Tube poteau 80x80 l=")]
+    phl = int(P["PlatineHautLg"])
+    phh = int(P["PlatineHautHt"])
+    lph = "Platine haute %dx%d ep8" % (phl, phh)
+    if (n_sim + n_dou > 0 and len(libs_t) == 1
+            and nom.get(libs_t[0], 0) == n_sim + 2 * n_dou
+            and nom.get("Platine sol 200x200 ep8", 0) >= n_sim
+            and nom.get("Platine sol 300x200 ep8", 0) >= n_dou
+            and nom.get(lph, 0) >= n_sim + 2 * n_dou):
+        lt = libs_t[0]
+        lp = int(lt.rsplit("=", 1)[1])
+        del nom[lt]
+        if n_sim:
+            prendre("Platine sol 200x200 ep8", n_sim)
+            prendre(lph, n_sim)
+            nom["Poteau simple face l=%d (tube 80x80 + platine sol"
+                " 200x200 + platine haute %dx%d)" % (lp, phl, phh)] \
+                = n_sim
+        if n_dou:
+            prendre("Platine sol 300x200 ep8", n_dou)
+            prendre(lph, 2 * n_dou)
+            nom["Poteau double face l=%d (2 tubes 80x80 + platine sol"
+                " 300x200 + 2 platines hautes %dx%d)"
+                % (lp, phl, phh)] = n_dou
+
+    # ---- poteau GC de la plateforme : + 2 embouts par poteau ------
+    labs = CTX.get("n_pot_gc_emb") or []
+    if labs:
+        lge = labs[0]
+        nge = len(labs)
+        emb = "Embout tube D32x100"
+        if lge in nom and nom.get(emb, 0) >= 2 * nge:
+            l = int(lge.rsplit("=", 1)[1])
+            nom[lge] -= nge
+            if nom[lge] <= 0:
+                del nom[lge]
+            prendre(emb, 2 * nge)
+            nom["Poteau GC 40x40 l=%d (+ 2 embouts D32x100)" % l] = nge
+
+    # ---- escalier : limons + marches + nez + pieces en L ----------
+    libs_l = [l for l in nom if l.startswith("Limon C 60x300")]
+    libs_m = [l for l in nom if l.startswith("Marche caillebotis")]
+    libs_n = [l for l in nom if l.startswith("Nez de marche")]
+    libs_a = [l for l in nom if l.startswith("Piece en L appui")]
+    if libs_l and (libs_m or libs_n):
+        n_l = sum(nom[l] for l in libs_l)
+        ll = libs_l[0].split("l=", 1)[1].split(" ")[0]
+        desc = "%d limon(s) C 60x300 l=%s" % (n_l, ll)
+        for l in libs_l:
+            del nom[l]
+        if libs_m:
+            desc += " + %d marche(s) %s" % (
+                sum(nom[l] for l in libs_m),
+                " + ".join(l.split(" ", 2)[2] for l in libs_m))
+            for l in libs_m:
+                del nom[l]
+        if libs_n:
+            desc += " + %d nez de marche (l=%s)" % (
+                sum(nom[l] for l in libs_n),
+                ", ".join(l.split("l=", 1)[1] for l in libs_n))
+            for l in libs_n:
+                del nom[l]
+        if libs_a:
+            desc += " + %d piece(s) en L appui" % \
+                sum(nom[l] for l in libs_a)
+            for l in libs_a:
+                del nom[l]
+        nom["Escalier (%s)" % desc] = 1
+    return nom
+
+
 def ecrire_nomenclature(chemin_csv):
+    aff = nom_final()
     lignes = ["Article;Quantite"]
-    for lib in sorted(NOM):
-        lignes.append("%s;%d" % (lib, NOM[lib]))
+    for lib in sorted(aff):
+        lignes.append("%s;%d" % (lib, aff[lib]))
     try:
         f = open(chemin_csv, "w")
     except Exception:
@@ -3313,9 +3436,9 @@ def ecrire_nomenclature(chemin_csv):
     f.write("\n".join(lignes) + "\n")
     f.close()
     print("Nomenclature : %d articles -> %s"
-          % (len(NOM), chemin_csv))
-    for lib in sorted(NOM):
-        print("  %4d x %s" % (NOM[lib], lib))
+          % (len(aff), chemin_csv))
+    for lib in sorted(aff):
+        print("  %4d x %s" % (aff[lib], lib))
     if "masse_bac" in CTX:
         print("  Masse bac acier (developpe) : %.1f kg"
               % CTX["masse_bac"])
@@ -3347,6 +3470,17 @@ def exporter_vues_3d(doc, chemin):
     # type (POTEAU, SOLIVE, EQUERRE, VIS...) -> blocs identifies et
     # filtrables par calque dans AutoCAD LT ; remplace importDXF
     # qui produisait des fichiers illisibles sur les formes coupees
+    # v40 : cle DxfExclure = types de pieces a NE PAS dessiner
+    # (defaut VIS ; ex. DxfExclure;VIS,DALLE,BARRIERE ; valeur vide
+    # = tout dessiner) ; types possibles : POTEAU, PORTEUSE,
+    # SOLIVE, CHEVETRE, EQUERRE, BAC, DALLE, LIMON, MARCHE,
+    # NEZ_MARCHE, LISSE, PLINTHE, BARRIERE, VIS, DIVERS
+    excl = [t.strip().upper() for t in
+            str(P.get("DxfExclure", "VIS")).replace(",", ";").split(";")
+            if t.strip()]
+    if excl:
+        print("DXF 3D : pieces exclues : %s" % ", ".join(excl))
+
     def type_de(lab):
         l = lab.lower()
         for (mot, t) in (("nez de marche", "NEZ_MARCHE"),
@@ -3393,6 +3527,8 @@ def exporter_vues_3d(doc, chemin):
             if sh is None:
                 continue
             typ = type_de(o.Label)
+            if typ in excl:
+                continue
             if typ not in types_vus:
                 types_vus.append(typ)
             n_par[typ] = n_par.get(typ, 0) + 1
@@ -3513,9 +3649,10 @@ def executer(chemin_params=None):
         feuille.set("A1", "Article")
         feuille.set("B1", "Quantite")
         r = 2
-        for lib in sorted(NOM):
+        aff = nom_final()
+        for lib in sorted(aff):
             feuille.set("A%d" % r, lib)
-            feuille.set("B%d" % r, str(NOM[lib]))
+            feuille.set("B%d" % r, str(aff[lib]))
             r += 1
         doc.recompute()
     except Exception:

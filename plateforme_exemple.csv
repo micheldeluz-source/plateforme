@@ -46,3 +46,12 @@ TremieEchappee;2000
 PalierLg;2000
 PalierLarg;1200
 Palier;1
+# v40 : NomenclatureGroupee (defaut 1) : 1 = articles regroupes par
+#   ensemble (poteau simple/double face avec ses platines, poteau GC
+#   + 2 embouts, escalier = limons + marches + nez + pieces en L) ;
+#   0 = ancienne liste detaillee
+# v40 : DxfExclure (defaut VIS) : types de pieces a NE PAS dessiner
+#   dans plateforme_vues_3d.dxf ; types possibles : POTEAU,
+#   PORTEUSE, SOLIVE, CHEVETRE, EQUERRE, BAC, DALLE, LIMON, MARCHE,
+#   NEZ_MARCHE, LISSE, PLINTHE, BARRIERE, VIS, DIVERS ; ex. :
+#   DxfExclure;VIS,DALLE ; valeur vide = tout dessiner
