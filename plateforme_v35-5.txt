@@ -1,6 +1,12 @@
 # -*- coding: utf-8 -*-
 # =====================================================================
-# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v42
+# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v43
+#   - v43 : VERIFICATION DES PARAMETRES : apres lecture du CSV, la
+#     macro ecrit params_effectifs.csv (Cle;Valeur;Source = CSV ou
+#     defaut) a cote du fichier de parametres et affiche dans la
+#     console la liste des cles SURCHARGEES par le CSV (defaut ->
+#     valeur retenue) ; la valeur du CSV gagne toujours sur le
+#     defaut interne de la macro (54 cles)
 #   - v42 : NOUVELLES CLES EscalierX;EscalierY = positionnement de
 #     l'escalier par COIN : coordonnees (repere FreeCAD, origine =
 #     angle des rives cote 1/cote 3, X le long de la Longueur, Y
@@ -498,6 +504,8 @@ P = {
 }
 
 P_DEF = dict(P)
+# v43 : cles reellement lues dans le CSV a la derniere execution
+P_CSV = set()
 
 
 def normaliser(cle):
@@ -592,22 +600,26 @@ def lire_params(chemin):
                 ve = champs[1].strip().strip('"').upper()
                 if ve in ("A", "B", "C"):
                     P["EscalierType"] = 1.0 + "ABC".index(ve)
+                    P_CSV.add("EscalierType")
                     trouve = True
             # v36-2 : EscalierSens accepte aussi les lettres G/D
             if cle == normaliser("EscalierSens"):
                 vs = champs[1].strip().strip('"').upper()
                 if vs in ("G", "D"):
                     P["EscalierSens"] = 1.0 if vs == "G" else 2.0
+                    P_CSV.add("EscalierSens")
                     trouve = True
             # v40 : DxfExclure est une liste de types de pieces a
             # NE PAS dessiner dans le DXF 3D (texte, pas un nombre)
             if cle == normaliser("DxfExclure"):
                 P["DxfExclure"] = champs[1].strip().strip('"').upper()
+                P_CSV.add("DxfExclure")
                 trouve = True
             if not trouve:
                 for k in P:
                     if normaliser(k) == cle:
                         P[k] = vers_float(champs[1], P[k])
+                        P_CSV.add(k)
                         trouve = True
                         break
             if trouve:
@@ -616,6 +628,36 @@ def lire_params(chemin):
                 print("Params : cle inconnue ignoree : %s" % champs[0])
     print("Params : %d valeurs lues dans %s" % (n, os.path.basename(chemin)))
     return n
+
+
+def ecrire_params_effectifs(chemin):
+    # v43 : VERIFICATION des parametres retenus : fichier
+    # params_effectifs.csv (Cle;Valeur;Source = CSV ou defaut)
+    # + console : les cles surchargees par le CSV (defaut -> valeur).
+    # La valeur du CSV gagne TOUJOURS sur le defaut de la macro
+    try:
+        out = ["Cle;Valeur;Source"]
+        surch = []
+        for k in P:
+            src = "CSV" if k in P_CSV else "defaut"
+            out.append("%s;%s;%s" % (k, P[k], src))
+            if src == "CSV" and P_DEF.get(k) != P[k]:
+                surch.append("  %s : defaut %s -> %s"
+                             % (k, P_DEF.get(k), P[k]))
+        f = open(chemin, "w")
+        f.write("\n".join(out) + "\n")
+        f.close()
+        print("Params effectifs : %d cles -> %s"
+              % (len(P), chemin))
+        if surch:
+            print("Params surcharges par le CSV (%d) :"
+                  % len(surch))
+            for s in surch:
+                print(s)
+        else:
+            print("Params : aucune surcharge (tout par defaut)")
+    except Exception as exc:
+        print("Params effectifs : ecriture impossible (%s)" % exc)
 
 
 # ---------------------------------------------------------------------
@@ -3754,6 +3796,7 @@ def executer(chemin_params=None):
     # remise a zero (executions multiples)
     P.clear()
     P.update(P_DEF)
+    P_CSV.clear()
     NOM.clear()
     for cle in CTX:
         if isinstance(CTX[cle], list):
@@ -3761,6 +3804,10 @@ def executer(chemin_params=None):
     CTX["params"] = {}
     CTX.pop("masse_bac", None)
     lire_params(chemin_params)
+    # v43 : fichier de verification des valeurs retenues
+    ecrire_params_effectifs(os.path.join(
+        os.path.dirname(os.path.abspath(chemin_params)),
+        "params_effectifs.csv"))
     doc = App.newDocument("Plateforme")
     construire(doc)
     try:

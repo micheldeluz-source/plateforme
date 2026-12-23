@@ -92,6 +92,11 @@ TremieEchappee;2000
 PalierLg;2000
 PalierLarg;1200
 Palier;1
+# v43 : apres CHAQUE execution, la macro ecrit params_effectifs.csv
+#   a cote du fichier de parametres : toutes les cles avec leur
+#   valeur retenue et leur source (CSV ou defaut), et affiche dans
+#   la console les cles surchargees (defaut -> valeur). Verifiez-y
+#   que vos valeurs sont bien prises en compte.
 # v40 : NomenclatureGroupee (defaut 1) : 1 = articles regroupes par
 #   ensemble (poteau simple/double face avec ses platines, poteau GC
 #   + 2 embouts, escalier = limons + marches + nez + pieces en L) ;
