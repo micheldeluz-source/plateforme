@@ -1,0 +1,85 @@
+# =====================================================================
+# PLATEFORME DE STOCKAGE - CSV parametres (version EPUREE)
+# Regle : la valeur du CSV gagne TOUJOURS sur le defaut interne de la
+# macro ; une cle absente = defaut macro ; une cle inconnue est
+# ignoree. Apres chaque execution, la macro ecrit params_effectifs.csv
+# (Cle;Valeur;Source) a cote de ce fichier : verifiez-y la prise en
+# compte. Outil de controle : verif_params.py (voir README).
+# =====================================================================
+
+# --- Dimensions (arrondies a l'inferieur au module) ---
+Longueur;8600
+Largeur;12800
+HauteurPoteau;2800
+
+# --- Structure ---
+PasSolives;800
+Porteuses;3
+# NbPoteaux >= 2 = trame a travees egales (PasPoteaux IGNORE)
+NbPoteaux;3
+Module;20
+Jeu;6
+
+# --- Plancher : bac acier nervure (votre ALTEO 42) + dalles agglo ---
+BacHaut;42
+BacLargUtile;828
+BacEp;0.75
+BacPasNervure;207
+BacLargNervInf;146
+BacLargNervSup;107
+BacLgMax;6000
+BacRecouv;100
+BacRecouvCote;30
+DalleEp;22
+DalleLg;2042
+DalleLarg;951
+
+# --- Garde-corps : code 4 chiffres, un par cote dans l'ordre 1-2-3-4
+#     (1101 = GC sur cotes 1, 2 et 4 ; l'escalier FORCE le GC de son
+#     cote) + barriere ecluse jaune (sans position = a la tete
+#     d'escalier ; sinon BarriereCote1;x + BarrierePos1;y)
+GardeCorps;1101
+BarriereEcluse;1
+BarriereLarg;1300
+BarriereHaut;1100
+
+# --- Escalier type A (vol perpendiculaire + palier autoportant) ---
+EscalierType;A
+EscalierCote;3
+# Position : mettre UNE des deux (l'autre en commentaire) :
+#   EscalierPos = CENTRE du palier le long du cote (X en cote 3)
+#   EscalierX   = COIN du palier le plus proche de l'origine (v42)
+# Absent = palier centre sur le cote
+#EscalierPos;4300
+#EscalierX;3300
+EscalierLarg;800
+EscalierGiron;250
+EscalierMarcheHaut;205
+PalierLg;2000
+PalierLarg;1200
+Palier;1
+
+# --- Sorties ---
+NomenclatureGroupee;1
+DxfExclure;VIS
+
+# =====================================================================
+# RESERVE : escalier type C (tremie) - UNIQUEMENT cotes 1 et 2
+# Pour basculer : commenter EscalierType;A + EscalierCote;3 ci-dessus,
+# de-commenter les 2 lignes suivantes, puis choisir UNE position.
+# Largeur de la tremie = EscalierLarg + 2 limons (2xSoliveLarg)
+# + 150 de chaque cote du limon, bords alignes sur faces de solives,
+# vol centre (marges egales >= 150).
+# =====================================================================
+#EscalierType;C
+#EscalierCote;2
+# Position (une des deux) :
+#   EscalierPos = tete du vol, ENTRE les lignes de porteurs
+#   EscalierX;EscalierY = coin de la tremie le plus proche de
+#   l'origine (0,0) ; EscalierY = debut de bande, EscalierX = bord
+#   cote origine (deplacement lateral) ; sens auto = +u
+#EscalierPos;2900
+#EscalierX;7300
+#EscalierY;2900
+# EscalierSens;0
+# TremieEchappee;2000
