@@ -1,0 +1,108 @@
+Longueur;8600
+Largeur;12800
+HauteurPoteau;2800
+PasSolives;800
+Porteuses;3
+PasPoteaux;4300
+NbPoteaux;3
+PoteauLarg;80
+SoliveHaut;300
+SoliveLarg;60
+Epaisseur;3
+PlatineEp;8
+PlatineSolLarg;200
+PlatineHautLg;450
+PlatineHautHt;300
+EquerreHaut;280
+Module;20
+VisDiam;12
+Jeu;6
+# --- Plancher : bac acier nervure + dalles agglo ---------------------
+# Defauts = votre toile ALTEO 42 (bacacier.com) : hauteur 42, largeur
+#   utile 828, 4 nervures pas 207 (pied 146 / plage 70 en haut ->
+#   nervure trapeze inverse 20/70), ep 0,75 ; pose ames vers le bas,
+#   joints male/femelle emboites cote a cote ; tout est modifiable :
+BacHaut;42
+BacLargUtile;828
+BacEp;0.75
+BacPasNervure;207
+BacLargNervInf;146
+BacLargNervSup;107
+BacLgMax;6000
+BacRecouv;100
+BacRecouvCote;30
+# Dalle agglo ep 22, joints perdus (decoupes automatiques) :
+DalleEp;22
+DalleLg;2042
+DalleLarg;951
+GardeCorps;1101
+BarriereEcluse;1
+BarriereLarg;1300
+BarriereHaut;1100
+# EscalierType : A (ou 1) = vol perpendiculaire a la facade avec palier
+#   B (ou 2) = vol applique le long de la facade avec le meme palier
+#   C (ou 3) = en tremie : vol sous le plancher le long de la facade,
+#     ouverture dans le bac acier et les dalles, solives coupees et
+#     reprises par 2 chevetres, garde-corps de tremie (cotes 1 et 2)
+#     ATTENTION : type C UNIQUEMENT avec EscalierCote;1 ou ;2
+#     (solives paralleles a la facade) ; en cote 3 ou 4 l'escalier
+#     est ignore
+# EscalierSens (types B et C) : 0 ou absent = automatique,
+#   1 ou G = a GAUCHE en sortant de la plateforme,
+#   2 ou D = a DROITE
+# EscalierLarg : largeur du vol (MARCHES seules, entre limons) ;
+#   les 2 limons (SoliveLarg;60 de chaque cote) s'ajoutent
+#   automatiquement : vol total = EscalierLarg + 2 x SoliveLarg
+# Largeur de la TREMIE (type C) = vol total + 2 x 150 :
+#   largeur de l'escalier (marches) + 2 limons + 150 de chaque cote
+#   du limon ex. EscalierLarg;800 -> 800 + 2x60 + 2x150 = 1220 ;
+#   les 2 bords de la tremie sont ensuite ALIGNES sur des faces de
+#   solives (le plancher y repose) : la tremie peut etre tres
+#   legerement elargie (ex. 1240), le vol reste CENTRE a marges
+#   egales (150 minimum de chaque cote du limon)
+# EscalierGiron;250 / EscalierMarcheHaut;205 : controle de BLONDEL
+#   (2 h + g = 590-670, message d'avertissement hors plage)
+# EscalierPos : position de la tete du vol le long du cote ; en
+#   type C, la placer ENTRE les lignes de porteurs (ex. ici avec
+#   Porteuses;3, porteur milieu a y=6400 : EscalierPos;2900)
+# v42 : EscalierX;EscalierY : positionnement par COIN (prioritaire
+#   sur EscalierPos) = coordonnees du coin le plus proche de
+#   l'ORIGINE (0,0) de FreeCAD (angle des rives cote 1/cote 3, X
+#   le long de la Longueur, Y le long de la Largeur) :
+#   - type C : coin de la TREMIE ; en cotes 1/2, EscalierY = debut
+#     de la bande de tremie le long de la facade et EscalierX =
+#     bord de tremie cote origine (aligne automatiquement sur une
+#     face de solive -> deplacement lateral de la tremie possible ;
+#     EscalierX absent ou 0 = bord par defaut) ; avec X;Y, le sens
+#     automatique = +u (tete au coin donne), EscalierSens force
+#     l'autre bout
+#   - types A/B : coin de l'emprise escalier (palier si Palier;1)
+#     ; en cotes 1/2 donner EscalierY, en cotes 3/4 donner
+#     EscalierX ; la composante perpendiculaire est ignoree (le
+#     palier reste plaque a la facade)
+#   ex. : EscalierX;1500 + EscalierY;1500
+# TremieEchappee (type C) : hauteur libre au-dessus du vol sous le
+#   plancher, definit la longueur de la tremie (defaut 2000)
+EscalierType;1
+EscalierCote;3
+EscalierLarg;800
+EscalierGiron;250
+EscalierMarcheHaut;205
+TremieEchappee;2000
+PalierLg;2000
+PalierLarg;1200
+Palier;1
+# v43 : apres CHAQUE execution, la macro ecrit params_effectifs.csv
+#   a cote du fichier de parametres : toutes les cles avec leur
+#   valeur retenue et leur source (CSV ou defaut), et affiche dans
+#   la console les cles surchargees (defaut -> valeur). Verifiez-y
+#   que vos valeurs sont bien prises en compte.
+# v40 : NomenclatureGroupee (defaut 1) : 1 = articles regroupes par
+#   ensemble (poteau simple/double face avec ses platines, poteau GC
+#   + 2 embouts, escalier = limons + marches + nez + pieces en L) ;
+#   0 = ancienne liste detaillee
+# v40 : DxfExclure (defaut VIS) : types de pieces a NE PAS dessiner
+#   dans plateforme_vues_3d.dxf ; types possibles : POTEAU,
+#   PORTEUSE, SOLIVE, CHEVETRE, EQUERRE, BAC, DALLE, LIMON, MARCHE,
+#   NEZ_MARCHE, LISSE, PLINTHE, BARRIERE, VIS, DIVERS ; ex. :
+#   DxfExclure;VIS,DALLE ; valeur vide = tout dessiner
