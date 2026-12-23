@@ -1,6 +1,18 @@
 # -*- coding: utf-8 -*-
 # =====================================================================
-# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v41
+# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v42
+#   - v42 : NOUVELLES CLES EscalierX;EscalierY = positionnement de
+#     l'escalier par COIN : coordonnees (repere FreeCAD, origine =
+#     angle des rives cote 1/cote 3, X le long de la Longueur, Y
+#     le long de la Largeur) du coin le plus proche de l'origine
+#     de la tremie (type C) ou de l'emprise escalier/palier (types
+#     A/B). En cotes 1/2 l'axe le long de la facade suit Y et
+#     EscalierX positionne le bord de tremie cote origine (type C
+#     seulement, aligne sur une face de solive, permet ENFIN le
+#     deplacement LATERAL de la tremie) ; en cotes 3/4 l'axe
+#     le long de la facade suit X (types A/B). EscalierPos reste
+#     valable ; des qu'EscalierY (cotes 1/2) ou EscalierX (cotes
+#     3/4) est renseigne il est prioritaire
 #   - v41 : (1) TYPE C : la solive coupee par la tremie est
 #     desormais COUPEE A CHAQUE LIGNE DE PORTEUR traversee
 #     (troncons clipes aux baies, plus de solive continue de
@@ -472,6 +484,8 @@ P = {
     "EscalierCote":      3.0,
     "EscalierPos":       0.0,
     "EscalierSens":      0.0,
+    "EscalierX":         0.0,
+    "EscalierY":         0.0,
     "EscalierLarg":    800.0,
     "EscalierGiron":   250.0,
     "EscalierMarcheHaut": 205.0,
@@ -930,8 +944,18 @@ def construire(doc):
             h_m = zf / float(n_m)
             emprise = (n_m - 1) * giron
             ulen_e = W if cote_e in (1, 2) else L
+            # v42 : position par COIN EscalierX;EscalierY = coin de
+            # la tremie le plus proche de l'origine (0,0) ; en
+            # cotes 1/2 l'axe u suit Y (EscalierY = debut de la
+            # bande de tremie) et EscalierX positionne le bord de
+            # tremie cote origine (voir plus bas) ; EscalierY
+            # absent = ancien comportement (EscalierPos)
+            xy_u = P["EscalierY"]
+            xy_ok = (cote_e in (1, 2) and xy_u > 0.0)
             u_esc = P["EscalierPos"]
-            if u_esc <= 0.0:
+            if xy_ok:
+                u_esc = xy_u
+            elif u_esc <= 0.0:
                 u_esc = snap50(ulen_e / 2.0)
             u_esc = min(max(u_esc, 250.0), ulen_e - 250.0)
             # v37 : longueur de tremie necessaire pour l'echappee
@@ -958,7 +982,21 @@ def construire(doc):
             elif ch_s == 2:
                 sens_v = -sn_g
             m_env = max(float(emprise), L_tr)
-            if sens_v == 0.0:
+            if xy_ok:
+                # v42 : la bande de tremie [coin, coin + L_tr] est
+                # fixee par EscalierY ; le sens choisit seulement
+                # quelle extremite est la tete (auto = +u, tete au
+                # coin donne)
+                if sens_v == 0.0:
+                    sens_v = 1.0
+                u_lo_b = min(max(u_esc, 250.0),
+                             ulen_e - 250.0 - L_tr)
+                if abs(u_lo_b - u_esc) > 0.5:
+                    print("Escalier type C : coin trop proche d'un"
+                          " bout, bande deplacee (debut %d)"
+                          % int(u_lo_b))
+                u_esc = u_lo_b if sens_v > 0.0 else u_lo_b + L_tr
+            elif sens_v == 0.0:
                 sens_v = 1.0
                 if (u_esc + m_env + 250.0 <= ulen_e - 50.0
                         and u_esc - 250.0 >= 50.0):
@@ -1064,7 +1102,21 @@ def construire(doc):
             cands = [f for f in faces_s
                      if f <= x_riv_in - lar_tr + 0.5]
             if cands:
-                x_out = max(cands)
+                # v42 : EscalierX = bord de tremie cote origine (le
+                # bord cote facade reste sur la solive de rive) ;
+                # aligne sur la face de solive la plus proche
+                if P["EscalierX"] > 0.0:
+                    x_out = min(cands,
+                                key=lambda f:
+                                abs(f - P["EscalierX"]))
+                    if abs(x_out - P["EscalierX"]) > 0.5:
+                        print("Tremie : bord cote origine aligne"
+                              " sur la face de solive la plus"
+                              " proche (x=%d, demande %d)"
+                              % (int(x_out),
+                                 int(P["EscalierX"])))
+                else:
+                    x_out = max(cands)
             else:
                 x_out = min(faces_s)
                 print("Tremie : largeur %d impossible jusqu'au bord"
@@ -1073,9 +1125,26 @@ def construire(doc):
             TR["t_out"] = x_out - L
         else:
             x_riv_in = xs[0] + sb
-            TR["t_in"] = -sb
-            cands = [f for f in faces_s
-                     if f >= x_riv_in + lar_tr - 0.5]
+            if P["EscalierX"] > 0.0:
+                # v42 : EscalierX = bord de tremie cote origine
+                # (face de solive, jamais plus pres du bord que la
+                # solive de rive) ; la largeur minimale suit
+                vin = [f for f in faces_s if f >= x_riv_in - 0.5]
+                x_in = min(vin,
+                           key=lambda f: abs(f - P["EscalierX"])) \
+                    if vin else x_riv_in
+                if abs(x_in - P["EscalierX"]) > 0.5:
+                    print("Tremie : bord cote origine aligne sur la"
+                          " face de solive la plus proche (x=%d,"
+                          " demande %d)"
+                          % (int(x_in), int(P["EscalierX"])))
+                TR["t_in"] = xs[0] - x_in
+                cands = [f for f in faces_s
+                         if f >= x_in + lar_tr - 0.5]
+            else:
+                TR["t_in"] = -sb
+                cands = [f for f in faces_s
+                         if f >= x_riv_in + lar_tr - 0.5]
             if cands:
                 x_out = min(cands)
             else:
@@ -1526,6 +1595,13 @@ def construire(doc):
     # palier autoportant), Palier;1 = palier autoportant (v35)
     pal_oui = (int(P["Palier"]) != 0)
     ulen_e = W if cote_e in (1, 2) else L
+    # v42 : position par COIN EscalierX;EscalierY = coin de
+    # l'emprise escalier (palier si Palier;1, sinon ouverture)
+    # le plus proche de l'origine (0,0) ; en cotes 1/2 l'axe u
+    # suit Y, en cotes 3/4 il suit X ; la composante
+    # perpendiculaire est ignoree (palier plaque a la facade)
+    xy_u = P["EscalierY"] if cote_e in (1, 2) else P["EscalierX"]
+    xy_t = P["EscalierX"] if cote_e in (1, 2) else P["EscalierY"]
     u_esc = P["EscalierPos"]
     if u_esc <= 0.0:
         u_esc = snap50(ulen_e / 2.0)
@@ -1534,6 +1610,12 @@ def construire(doc):
     marg_u = snap50(P["PalierLg"] / 2.0) if pal_oui else \
         snap50(max(P["BarriereLarg"],
                    P["EscalierLarg"] + 200.0) / 2.0)
+    if xy_u > 0.0:
+        u_esc = snap50(xy_u) + marg_u
+        if abs(xy_t) > 0.5:
+            print("Escalier : composante %s du coin X;Y ignoree"
+                  " (palier plaque a la facade)"
+                  % ("X" if cote_e in (1, 2) else "Y"))
     u_esc = min(max(u_esc, marg_u), ulen_e - marg_u)
 
     def pt_cote(cote, u, t, z):

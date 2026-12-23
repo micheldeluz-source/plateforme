@@ -35,6 +35,22 @@ BarriereHaut;1100
 # EscalierPos : position de la tete du vol le long du cote ; en
 #   type C, la placer ENTRE les lignes de porteurs (ex. ici avec
 #   Porteuses;3, porteur milieu a y=6400 : EscalierPos;2900)
+# v42 : EscalierX;EscalierY : positionnement par COIN (prioritaire
+#   sur EscalierPos) = coordonnees du coin le plus proche de
+#   l'ORIGINE (0,0) de FreeCAD (angle des rives cote 1/cote 3, X
+#   le long de la Longueur, Y le long de la Largeur) :
+#   - type C : coin de la TREMIE ; en cotes 1/2, EscalierY = debut
+#     de la bande de tremie le long de la facade et EscalierX =
+#     bord de tremie cote origine (aligne automatiquement sur une
+#     face de solive -> deplacement lateral de la tremie possible ;
+#     EscalierX absent ou 0 = bord par defaut) ; avec X;Y, le sens
+#     automatique = +u (tete au coin donne), EscalierSens force
+#     l'autre bout
+#   - types A/B : coin de l'emprise escalier (palier si Palier;1)
+#     ; en cotes 1/2 donner EscalierY, en cotes 3/4 donner
+#     EscalierX ; la composante perpendiculaire est ignoree (le
+#     palier reste plaque a la facade)
+#   ex. : EscalierX;1500 + EscalierY;1500
 # TremieEchappee (type C) : hauteur libre au-dessus du vol sous le
 #   plancher, definit la longueur de la tremie (defaut 2000)
 EscalierType;1
