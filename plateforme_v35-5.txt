@@ -1,6 +1,16 @@
 # -*- coding: utf-8 -*-
 # =====================================================================
-# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v40
+# Macro FreeCAD : PLATEFORME DE STOCKAGE PARAMETRIQUE - v41
+#   - v41 : (1) TYPE C : la solive coupee par la tremie est
+#     desormais COUPEE A CHAQUE LIGNE DE PORTEUR traversee
+#     (troncons clipes aux baies, plus de solive continue de
+#     7500 traversant un porteur, equerres uniquement sur les
+#     vraies extremites) ; (2) CHEVETRES avec trous D50 pas 100
+#     dans la toile, MEME REGLE que les solives et porteurs
+#     ; (3) GC DE TREMIE : flanc cote bord SUPPRIME quand la
+#     tremie touche la bordure (le GC peripherique a ~80 mm fait
+#     office), lisse et plinthe du fond PROLONGEES jusqu'au GC
+#     peripherique (raccord continu, 2 coudes au lieu de 4)
 #   - v40 : (1) DXF 3D : NOUVELLE CLE DxfExclure = types de pieces
 #     a NE PAS dessiner (defaut VIS -> les vis ne sont plus
 #     exportees ; DxfExclure;VIS,DALLE,... pour en exclure
@@ -1167,12 +1177,16 @@ def construire(doc):
             # 2 troncons (un de chaque cote du trou), equerres
             # sur la ligne de porteur ET sur le chevetre
             if xv in tr_cut:
+                # v41 : troncons CLIPES a la baie (comme les autres
+                # solives, ils s'arretent aux lignes de porteurs
+                # traversees au lieu de filer jusqu'a la rive de
+                # fond en un seul morceau de 7500+)
                 if TR["sens"] > 0:
-                    segs_t = [(ya, TR["u_pa"]),
-                              (TR["u_ob"], yb)]
+                    segs_t = [(ya, min(TR["u_pa"], yb)),
+                              (max(TR["u_ob"], ya), yb)]
                 else:
-                    segs_t = [(TR["u_pa"], yb),
-                              (ya, TR["u_ob"])]
+                    segs_t = [(max(TR["u_pa"], ya), yb),
+                              (ya, min(TR["u_ob"], yb))]
             else:
                 segs_t = [(ya, yb)]
             for (ya_t, yb_t) in segs_t:
@@ -1231,17 +1245,22 @@ def construire(doc):
                                   flip_x)
                     n_eq += 1
                 # v37 : equerre du troncon sur le chevetre (tete
-                # ou bas de la tremie)
+                # ou bas de la tremie) ; v41 : seulement pour les
+                # troncons ADJACENTS a un chevetre (les troncons de
+                # baie courante n'en ont pas)
                 if xv in tr_cut:
-                    if (abs(ya_t - TR["u_pa"]) < 0.5
-                            or abs(yb_t - TR["u_pa"]) < 0.5):
+                    au_pa = (abs(ya_t - TR["u_pa"]) < 0.5
+                             or abs(yb_t - TR["u_pa"]) < 0.5)
+                    au_ob = (abs(ya_t - TR["u_ob"]) < 0.5
+                             or abs(yb_t - TR["u_ob"]) < 0.5)
+                    if au_pa:
                         # chevetre de tete : toile vers le troncon
                         fce_e = TR["u_head"] - TR["sens"] * sb
                         d_e = -TR["sens"]
                         p2a, p2b = fce_e, fce_e + 3.0 * d_e
                         p1a, p1b = (fce_e + 3.0 * d_e,
                                     fce_e + 303.0 * d_e)
-                    else:
+                    elif au_ob:
                         # chevetre du bas : toile vers le trou,
                         # patte 60 a travers la bouche
                         fce_e = TR["u_tr"] + 3.0 * TR["sens"]
@@ -1249,6 +1268,10 @@ def construire(doc):
                         p2a, p2b = fce_e, fce_e + 60.0 * d_e
                         p1a, p1b = (fce_e + 60.0 * d_e,
                                     fce_e + 360.0 * d_e)
+                    else:
+                        # v41 : troncon de baie courante, pas de
+                        # chevetre -> pas d'equerre supplementaire
+                        continue
                     faire_equerre(xv, p1a, p1b, p2a, p2b,
                                   z_haut - 283.0, z_haut - 3.0,
                                   flip_x)
@@ -1270,10 +1293,26 @@ def construire(doc):
                 ("Chevetre tete tremie", u_hd - sv * sb, u_hd),
                 ("Chevetre bas tremie", u_tb, u_tb + sv * sb)):
             ya_c, yb_c = min(ua_ch, ub_ch), max(ua_ch, ub_ch)
-            profil_c_y(doc, xh0, ya_c, xh1, yb_c, z_struct,
-                       sv > 0, nom=nom_ch)
+            obj_ch = profil_c_y(doc, xh0, ya_c, xh1, yb_c, z_struct,
+                                sv > 0, nom=nom_ch)
             enregistrer_nom("Chevetre C 60x300 l=%d"
                             % int(xh1 - xh0))
+            # v41 : trous D50 pas 100 dans la toile, MEME REGLE que
+            # les solives et porteurs (ancrage bac)
+            yw_c = ya_c if sv > 0 else (yb_c - t)
+            trous_ch = []
+            xh_ch = (math.floor(xh0 / 100.0) + 1) * 100.0
+            while xh_ch < xh1 - 150.0:
+                trous_ch.append(Part.makeCylinder(
+                    25.0, t + 10.0,
+                    App.Vector(xh_ch, yw_c - 5.0,
+                               z_haut - sh / 2.0 - 25.0),
+                    App.Vector(0, 1, 0)))
+                CTX["perc_sol"].append((xh_ch, yw_c + t / 2.0))
+                xh_ch += 100.0
+            if trous_ch:
+                obj_ch.Shape = obj_ch.Shape.cut(
+                    Part.makeCompound(trous_ch))
             CTX["chevetres"].append((xh0, ya_c, xh1, yb_c))
             CTX["esc_top"].append(("R", xh0, ya_c, xh1, yb_c))
             # fixation aux 2 bouts : 4 vis M12 x30 dans les
@@ -2747,9 +2786,12 @@ def construire(doc):
                 enregistrer_nom("Tube lisse D30 l=%d" % int(ln))
                 CTX["gc_tubes"].append((p1.x, p1.y, p2.x, p2.y))
 
-            # poteaux des 2 cotes en t (solive de rive et 1re
-            # solive non coupee) : centres repartis de la tete au
-            # fond du trou
+            # poteaux des cotes en t ; v41 : le flanc cote BORD
+            # (solive de rive, a ~80 mm du GC peripherique) est
+            # SUPPRIME : le GC de la plateforme fait office de
+            # garde-corps sur ce bord (comme pour le palier des
+            # types A/B) ; il ne reste que le flanc cote interieur
+            # (1re solive non coupee)
             u_a = u_head + sens_v * 20.0
             u_b = u_tr - sens_v * 20.0
             n_u = max(int(math.ceil(abs(u_b - u_a)
@@ -2757,8 +2799,6 @@ def construire(doc):
             centres_u = [u_a + (u_b - u_a) * k / float(n_u)
                          for k in range(n_u + 1)]
             for uc3 in centres_u:
-                poteau_gc_tr(uc3 - 20.0, t_in - 40.0, uc3 + 20.0,
-                             t_in, 0.0, 1.0)
                 poteau_gc_tr(uc3 - 20.0, t_ou, uc3 + 20.0,
                              t_ou + 40.0, 0.0, -1.0)
             # poteaux du fond (bord u de la tremie) : les coins
@@ -2774,21 +2814,21 @@ def construire(doc):
                              u_tr, tc3 + 20.0, sens_v, 0.0)
             for zl in (zf + P["GCHautLisse"],
                        zf + P["GCSousLisse"]):
-                # cotes en t, a 56 des flancs, de la tete au fond
-                tube_tr(pt_cote(cote_e, u_head, t_in - 56.0, zl),
-                        pt_cote(cote_e,
-                                u_tr - sens_v * 56.0,
-                                t_in - 56.0, zl))
+                # v41 : flanc cote interieur uniquement, a 56 du
+                # flanc, de la tete au fond du trou
                 tube_tr(pt_cote(cote_e, u_head, t_ou + 56.0, zl),
                         pt_cote(cote_e,
                                 u_tr - sens_v * 56.0,
                                 t_ou + 56.0, zl))
-                # fond du trou : entre les 2 cotes (coudes d'angle)
+                # fond du trou : PROLONGE jusqu'a la ligne du GC
+                # peripherique (t = 56, meme plan que ses lisses)
+                # -> garde-corps de la tremie CONTINU avec celui
+                # de la plateforme (comme pour le palier A/B)
                 tube_tr(pt_cote(cote_e, u_tr - sens_v * 56.0,
                                 t_ou + 56.0, zl),
                         pt_cote(cote_e, u_tr - sens_v * 56.0,
-                                t_in - 56.0, zl))
-            enregistrer_nom("Coude plastique articule D30", 4)
+                                56.0, zl))
+            enregistrer_nom("Coude plastique articule D30", 2)
             # plinthe plaquee sur les flancs des poteaux, hors du
             # plancher (3 mm d'epaisseur cote trou)
             box_cote(cote_e, u_head, t_ou + 40.0, u_tr,
@@ -2797,14 +2837,11 @@ def construire(doc):
                      (0.65, 0.65, 0.7))
             enregistrer_nom("Plinthe tole pliee l=%d (pli 10x10x10)"
                             % int(abs(u_tr - u_head)))
-            box_cote(cote_e, u_head, t_in - 43.0, u_tr,
-                     t_in - 40.0, z_haut,
-                     zf + P["GCPlintheHaut"], "Plinthe",
-                     (0.65, 0.65, 0.7))
-            enregistrer_nom("Plinthe tole pliee l=%d (pli 10x10x10)"
-                            % int(abs(u_tr - u_head)))
+            # v41 : plinthe du flanc cote bord supprimee ; plinthe
+            # du fond PROLONGEE jusqu'a la face interieure du GC
+            # peripherique (t = 0) -> continuite (comme palier A/B)
             box_cote(cote_e, u_tr - 43.0 * sens_v, t_ou + 43.0,
-                     u_tr - 40.0 * sens_v, t_in - 43.0, z_haut,
+                     u_tr - 40.0 * sens_v, 0.0, z_haut,
                      zf + P["GCPlintheHaut"], "Plinthe",
                      (0.65, 0.65, 0.7))
             enregistrer_nom("Plinthe tole pliee l=%d (pli 10x10x10)"
